@@ -14,6 +14,7 @@ const TREE_TYPES = Object.freeze({
 });
 
 const TREE_LOGS = new Set(Object.keys(TREE_TYPES));
+const FARM_ITEMS = new Set(TREE_LOGS);
 const SCAFFOLD_BLOCKS = Object.freeze([
   'dirt',
   'cobblestone',
