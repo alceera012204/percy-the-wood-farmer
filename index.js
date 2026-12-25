@@ -901,9 +901,9 @@ function makeSession(
       )) return false;
 
       // Require open space around and above the site.
-      for (let x = -3; x <= 3; x++) {
-        for (let z = -3; z <= 3; z++) {
-          for (let y = 1; y <= 10; y++) {
+      for (let x = -1; x <= 1; x++) {
+        for (let z = -1; z <= 1; z++) {
+          for (let y = 1; y <= 6; y++) {
             const target = p.offset(x, y, z);
 
             if (!treeInside(target) ||
