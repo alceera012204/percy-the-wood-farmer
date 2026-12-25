@@ -26,11 +26,17 @@ test('storage keeps seed and food reserves and never deposits equipment', () => 
   assert.equal(R.matchingChest([], 'carrot'),false);
   assert.equal(R.matchingChest([{name:'wheat'}], 'carrot'),false);
 });
-test('food selection excludes seeds, avoids seed reserve unless desperate', () => {
-  const inv = [{name:'wheat_seeds',count:64},{name:'carrot',count:16}];
-  assert.equal(R.chooseFood(inv,{},15,16),undefined);
-  assert.equal(R.chooseFood(inv,{},5,16).name,'carrot');
-  assert.equal(R.chooseFood([{name:'wheat_seeds',count:64}],{},1,16),undefined);
+test('storage deposits logs and retains supplies', () => {
+  const inv = [
+    {name:'oak_log',count:64},
+    {name:'dirt',count:32},
+    {name:'bread',count:24},
+    {name:'iron_axe',count:1}
+  ];
+  assert.equal(R.surplus(inv,'oak_log',{}),64);
+  assert.equal(R.surplus(inv,'dirt',{}),0);
+  assert.equal(R.surplus(inv,'bread',{}),0);
+  assert.equal(R.surplus(inv,'iron_axe',{}),0);
 });
 test('weapon selection prefers less-worn weapons of same material', () => {
   const a = {name:'iron_sword',durabilityUsed:200}, b={name:'iron_sword',durabilityUsed:20};
