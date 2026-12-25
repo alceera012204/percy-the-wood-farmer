@@ -89,8 +89,9 @@ function makeSession(
   };
   const correctDimension = () => dimensionName(bot.game?.dimension) === dimensionName(home.dimension);
   const inside = p => correctDimension() && inArea(p, home, options.radius, options.height);
+  const protectedProperty = p => p.x >= 797 && p.x <= 916 && p.z >= 1184 && p.z <= 1311;
   const treeInside = p =>
-    inside(p) &&
+    inside(p) && !protectedProperty(p) &&
     Math.hypot(p.x - home.x, p.z - home.z) >
     options.protectHomeRadius &&
     Math.hypot(p.x - 868, p.z - 1282) > 8;
@@ -370,12 +371,19 @@ function makeSession(
     const head = bot.blockAt(feet.offset(0, 1, 0));
     const above = bot.blockAt(feet.offset(0, 2, 0));
 
-    if (!treeInside(feet)) return false;
+    if (!treeInside(feet) || !treeInside(feet.offset(0,2,0))) return false;
 
     if (!below || below.boundingBox !== 'block') {
       return false;
     }
 
+    if (above && !isAir(above) && treeInside(above.position) && bot.canDigBlock(above) &&
+        ((currentTree && isNaturalLeaf(above,currentTree.name) && currentTree.originalLogs.some(p => p.distanceTo(above.position)<=4)) ||
+         (mode.workMode === 'cleanup' && isCleanupLeaf(above)))) {
+      await bot.dig(above,true); check(id);
+      if (!isAir(bot.blockAt(above.position))) return false;
+      return await scaffoldUp(id);
+    }
     if (!target || !head || !above ||
       !isAir(target) || !isAir(head) || !isAir(above)) {
       return false;
@@ -454,7 +462,7 @@ function makeSession(
 
       const target = bot.blockAt(p);
 
-      if (!isTreeLog(target) && !isNaturalLeaf(target, currentTree?.name)) 
+      if (!isTreeLog(target) && !isNaturalLeaf(target, currentTree?.name) && !isCleanupLeaf(target)) 
       { return false;
       }
 
@@ -592,98 +600,38 @@ function makeSession(
 
     return placedScaffolds.size === 0;
   }
+  // Rotate climbing columns after failures instead of rebuilding the same tower.
+  const climbCursor = new Map();
   async function approachLog(p, id) {
     check(id);
-
-    const block = bot.blockAt(p);
-
-    if (!isTreeLog(block) || !treeInside(p)) {
-      return false;
-    }
-
-    if (bot.canDigBlock(block)) {
-      return true;
-    }
-
-    if (placedScaffolds.size > 0) {
-      const cleaned = await cleanupScaffolds(id);
-
+    const target = () => bot.blockAt(p);
+    if (!treeInside(p) || !(isTreeLog(target()) || isCleanupLeaf(target()) || isNaturalLeaf(target(), currentTree?.name))) return false;
+    if (target() && bot.canDigBlock(target())) return true;
+    if (placedScaffolds.size && !(await cleanupScaffolds(id))) return false;
+    const columns = [[1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,1],[1,-1],[-1,-1],[2,0],[-2,0],[0,2],[0,-2]];
+    const key = keyOf(p);
+    const cursor = climbCursor.get(key) || 0;
+    for (let i = 0; i < 3; i++) {
       check(id);
-
-      if (!cleaned) return false;
-    }
-
-    for (const reach of [3, 2, 1]) {
-      check(id);
-
+      const [dx,dz] = columns[(cursor+i)%columns.length];
+      climbCursor.set(key, (cursor+i+1)%columns.length);
+      let stand = null;
+      for (let y = 0; y <= scaffoldOptions.maxHeight; y++) {
+        const q = p.offset(dx,-y,dz);
+        if (!treeInside(q)) continue;
+        if (isAir(bot.blockAt(q)) && isAir(bot.blockAt(q.offset(0,1,0))) &&
+            bot.blockAt(q.offset(0,-1,0))?.boundingBox === 'block') { stand=q; break; }
+      }
+      if (!stand) continue;
       try {
-        await travel(p, id, reach, false, 6000);
-
+        await travel(stand,id,0,false,6000);
         check(id);
-
-        const target = bot.blockAt(p);
-
-        if (isTreeLog(target) &&
-          treeInside(p) &&
-          bot.canDigBlock(target)) {
-          return true;
-        }
-      } catch (err) {
-        if (err.message === CANCEL) throw err;
-      }
+        if (target() && bot.canDigBlock(target())) { climbCursor.delete(key); return true; }
+        if (await climbForLog(p,id)) { climbCursor.delete(key); return true; }
+      } catch(err) { if (err.message === CANCEL) throw err; }
+      if (placedScaffolds.size && !(await cleanupScaffolds(id))) return false;
     }
-
-    check(id);
-
-    if (scaffoldOptions.enabled && getScaffoldItem()) {
-      const base = currentTree?.origin;
-
-    if (base) {
-      const groundTarget = base.offset(
-        p.x - base.x,
-        0,
-        p.z - base.z
-      );
-
-    try {
-      await travel(groundTarget, id, 1, false, 10000);
-      check(id);
-      } catch (err) {
-      if (err.message === CANCEL) throw err;
-    }
-  }
-
-  return await climbForLog(p, id);
-
-  if (base) {
-    const groundTarget = base.offset(
-      p.x - base.x,
-      0,
-      p.z - base.z
-    );
-
-    try {
-      await travel(groundTarget, id, 1, false, 10000);
-      check(id);
-    } catch (err) {
-      if (err.message === CANCEL) throw err;
-    }
-  }
-
-  return await climbForLog(p, id);
-
-      if (base) {
-        try {
-          await travel(base, id, 2, false, 10000);
-          check(id);
-        } catch (err) {
-          if (err.message === CANCEL) throw err;
-        }
-      }
-
-      return await climbForLog(p, id);
-    }
-
+    console.log('[Scaffold] Alternate climbing columns will be tried next cycle');
     return false;
   }
 
@@ -781,7 +729,7 @@ function makeSession(
       try {
         if (!bot.canDigBlock(block)) {
           try {
-            await travel(p, id, 3, false, 5000);
+            await approachLog(p, id);
           } catch (err) {
             if (err.message === CANCEL) throw err;
           }
@@ -873,8 +821,8 @@ function makeSession(
         '. Required: ' + required +
         ', Available: ' + total(items(), saplingName)
       );
-    return false;
-  }
+      return false;
+    }
 
     const grounds = bot.findBlocks({
       point: tree.origin,
@@ -891,7 +839,7 @@ function makeSession(
       );
 
       return distance <= 12 &&
-        Math.abs(p.y - tree.origin.y) <= 3 &&
+        Math.abs(p.y - tree.origin.y) <= 32 &&
         treeInside(p);
     }).sort((a, b) =>
       bot.entity.position.distanceTo(a) -
@@ -1007,7 +955,7 @@ function makeSession(
     check(id);
 
     if (!currentTree) {
-      currentTree = findNaturalTree();
+      currentTree = mode.workMode === 'cleanup' ? findHangingTree() : findNaturalTree();
 
       if (!currentTree) {
         idleReason = 'No valid trees nearby';
@@ -1124,7 +1072,7 @@ function makeSession(
   }
 
   // --- Natural tree validation ---
-  function inspectTree(start) {
+  function inspectTree(start, hanging = false) {
     const first = bot.blockAt(start);
 
     if (!isTreeLog(first) || !treeInside(start)) {
@@ -1186,8 +1134,8 @@ function makeSession(
       }
     }
 
-    if (logs.length < 3) return null;
-    if (!naturalLeaves || !naturalGround) return null;
+    if (logs.length < (hanging ? 1 : 3)) return null;
+    if (!naturalLeaves || (hanging ? naturalGround : !naturalGround)) return null;
 
     return {
       name: logName,
@@ -1696,7 +1644,7 @@ function makeSession(
   async function exploreForest(id) {
     check(id);
 
-    if (mode.afk || mode.workMode !== 'trees') {
+    if (mode.afk || !['trees', 'cleanup'].includes(mode.workMode)) {
       return false;
     }
 
@@ -1903,9 +1851,41 @@ function makeSession(
     }
   }
 }
+  function findHangingTree() {
+    for (const p of findTreeCandidates()) {
+      const tree = inspectTree(p,true);
+      if (tree) return tree;
+    }
+    return null;
+  }
+  function isCleanupLeaf(b) {
+    return !!b && b.name.endsWith('_leaves') &&
+      String(b.getProperties?.()?.persistent) === 'false' &&
+      Number(b.getProperties?.()?.distance) === 7;
+  }
+  async function cleanupHangingLeaves(id) {
+    const leaves = bot.findBlocks({matching:isCleanupLeaf,maxDistance:options.scanRadius,count:512})
+      .filter(p=>treeInside(p)&&available(p));
+    for (const p of leaves.slice(0,options.batch)) {
+      check(id);
+      if (bot.food<=6 || bot.inventory.emptySlotCount()<=options.freeSlots) break;
+      try {
+        if (!(await approachLog(p,id))) { defer(p,30000); continue; }
+        if (bot.heldItem) await bot.unequip('hand');
+        check(id);
+        const b=bot.blockAt(p);
+        if (treeInside(p)&&isCleanupLeaf(b)&&bot.canDigBlock(b)) await bot.dig(b,true);
+      } catch(err) { if(err.message===CANCEL) throw err; defer(p,30000); }
+      finally { if(placedScaffolds.size) await cleanupScaffolds(id); }
+    }
+    idleReason = leaves.length ? 'Cleanup: checking remaining leaves' : 'Cleanup: no reachable remnants nearby';
+    await collectDrops(bot.entity.position.clone(), id);
+    check(id);
+    notice(idleReason);
+  }
+
   async function work(id) {
     await discardJunk(id);
-    check(id);
     check(id);
 
     if (placedScaffolds.size > 0) {
@@ -1965,7 +1945,7 @@ function makeSession(
       return;
     }
 
-    await collectDrops(bot.entity.position.clone(), id);
+    if (!currentTree && mode.workMode !== 'cleanup') await collectDrops(bot.entity.position.clone(), id);
 
     check(id);
 
@@ -1977,6 +1957,10 @@ function makeSession(
       return;
     }
 
+    if (mode.workMode === 'cleanup' && !currentTree) {
+      currentTree = findHangingTree();
+      if (!currentTree) { await cleanupHangingLeaves(id); if (idleReason === 'Cleanup: no reachable remnants nearby') await exploreForest(id); return; }
+    }
     const harvestedLogs = await harvestTree(id);
 
     check(id);
@@ -2137,7 +2121,7 @@ function makeSession(
       if (mode.workMode === 'organize') {
         run('Organize', organize);
       } else {
-        run('Farm', work);
+        run(mode.workMode === 'cleanup' ? 'Cleanup' : 'Farm', work);
       }
     }
   }
@@ -2156,7 +2140,7 @@ function makeSession(
     if (username === bot.username || !ready()) return;
 
     const match = text.trim().match(
-      /^percy\s+(afk|resume|status|sleep|wake|wake up|help|controls|commands|organize|trees)[!?]?$/i
+      /^percy\s+(afk|resume|status|sleep|wake|wake up|help|controls|commands|organize|trees|cleanup)[!?]?$/i
     );
 
     if (!match) return;
@@ -2214,7 +2198,7 @@ function makeSession(
       bot.chat('AFK mode active. Use percy resume first.');
       return;
     }
-    if (command === 'organize' || command === 'trees') {
+    if (command === 'organize' || command === 'trees' || command === 'cleanup') {
       mode.workMode = command;
 
       nextFarm = clock();
@@ -2222,7 +2206,7 @@ function makeSession(
 
       if (
         active &&
-        ['Farm', 'Storage', 'Organize'].includes(active.name)
+        ['Farm', 'Storage', 'Organize', 'Cleanup'].includes(active.name)
       ) {
         interrupt();
       }
@@ -2232,6 +2216,9 @@ function makeSession(
 
         bot.chat('Organization mode enabled.');
         console.log('[Mode] Organization enabled.');
+      } else if (command === 'cleanup') {
+        idleReason = 'Tree Cleanup Mode';
+        bot.chat('Cleanup mode enabled.');
       } else {
         idleReason = 'Tree Farming Mode';
 
@@ -2268,7 +2255,7 @@ function makeSession(
       command === 'commands'
     ) {
       bot.chat(
-        'Commands: percy trees, percy organize, percy afk, percy resume, percy sleep, percy wake up, percy status, percy help'
+        'Commands: percy cleanup, percy trees, percy organize, percy afk, percy resume, percy sleep, percy wake up, percy status, percy help'
       );
       return;
     }
@@ -2285,7 +2272,7 @@ function makeSession(
           ? 'AFK Mode | '
           : mode.workMode === 'organize'
             ? 'Organization Mode | '
-            : 'Tree Farming Mode | ') +
+            : mode.workMode === 'cleanup' ? 'Tree Cleanup Mode | ' : 'Tree Farming Mode | ') +
         (bot.isSleeping ? 'Sleeping' : s.task) +
         ' | HP ' + s.health + '/20' +
         ' | Hunger ' + s.hunger + '/20'
