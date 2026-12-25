@@ -1714,7 +1714,7 @@ function afkTick() {
   if (username === bot.username || !ready()) return;
 
   const match = text.trim().match(
-    /^percy\s+(afk|resume|status|sleep|wake|wake up|help|controls|commands)[!?]?$/i
+    /^percy\s+(afk|resume|status|sleep|wake|wake up|help|controls|commands|organize|trees)[!?]?$/i
   );
 
   if (!match) return;
