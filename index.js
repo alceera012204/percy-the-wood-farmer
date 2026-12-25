@@ -823,7 +823,7 @@ check(id);
 
         plantedCount++;
 
-        await WAIT(300);
+        await WAIT(150);
       }
 
       console.log(
