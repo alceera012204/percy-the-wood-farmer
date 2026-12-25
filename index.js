@@ -8,10 +8,11 @@ const {
   getRememberedItem
 } = require('./chest-memory');
 const {
-  CROPS, FARM_ITEMS, HOSTILES,
+  FARM_ITEMS, HOSTILES,
   TREE_TYPES, TREE_LOGS, TREE_GROUND,
+  SCAFFOLD_BLOCKS,
   isTreeLog, isNaturalLeaf, isTreeGround,
-  dimensionName, keyOf, isAir, mature, inArea,
+  dimensionName, keyOf, isAir, inArea,
   total, surplus, chooseFood, bestWeapon,
   bestAxe, matchingChest, materialRank
 } = R;
