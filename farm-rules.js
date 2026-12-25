@@ -21,6 +21,17 @@ const TREE_TYPES = Object.freeze({
 });
 
 const TREE_LOGS = new Set(Object.keys(TREE_TYPES));
+const SCAFFOLD_BLOCKS = Object.freeze([
+  'dirt',
+  'cobblestone',
+  'coarse_dirt',
+  'stone',
+  'cobbled_deepslate',
+  'netherrack',
+  'andesite',
+  'diorite',
+  'granite'
+]);
 
 const TREE_GROUND = new Set([
   'grass_block',
