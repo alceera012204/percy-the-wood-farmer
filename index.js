@@ -1737,8 +1737,13 @@ function afkTick() {
     }
     if (!correctDimension()) { notice('Wrong dimension; farming paused'); return; }
     if (clock() >= nextFarm) {
-      nextFarm = clock() + options.scanInterval;
+  nextFarm = clock() + options.scanInterval;
+
+    if (mode.workMode === 'organize') {
+      run('Organize', organize);
+      } else {
       run('Farm', work);
+    }
     }
   }
   const status = () => ({
