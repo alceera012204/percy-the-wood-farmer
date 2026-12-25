@@ -1713,8 +1713,18 @@ const harvestedLogs = await harvestTree(id);
 check(id);
 
 if (!harvestedLogs) {
-  idleReason = 'Searching for suitable trees';
-  console.log('[Trees] No harvest completed. Retrying.');
+  if (!currentTree &&
+      idleReason === 'No valid trees nearby') {
+
+    console.log('[Trees] Exploring new areas');
+
+    await exploreForest(id);
+
+    check(id);
+
+  } else {
+    console.log('[Trees] Retrying harvesting task');
+  }
 }
 }
   async function goToAfkPosition(id) {
