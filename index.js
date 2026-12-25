@@ -628,7 +628,6 @@ if (currentTree.logs.length === 0) {
 
   return batchCount > 0;
 }
-  function chestPositions() {
   function inspectTree(start) {
   const first = bot.blockAt(start);
 
