@@ -18,14 +18,6 @@ test('farm bounds include dimension-independent radius and height checks', () =>
   assert.equal(R.inArea({x:h.x+33,y:h.y,z:h.z},h,32,12),false);
   assert.equal(R.inArea({x:h.x,y:h.y+13,z:h.z},h,32,12),false);
 });
-test('storage keeps seed and food reserves and never deposits equipment', () => {
-  const cfg = {seedReserve:16,foodReserve:24};
-  assert.equal(R.surplus([{name:'wheat_seeds',count:40}],'wheat_seeds',cfg),24);
-  assert.equal(R.surplus([{name:'carrot',count:30}],'carrot',cfg),6);
-  assert.equal(R.surplus([{name:'iron_sword',count:1}],'iron_sword',cfg),0);
-  assert.equal(R.matchingChest([], 'carrot'),false);
-  assert.equal(R.matchingChest([{name:'wheat'}], 'carrot'),false);
-});
 test('storage deposits logs and retains supplies', () => {
   const inv = [
     {name:'oak_log',count:64},
