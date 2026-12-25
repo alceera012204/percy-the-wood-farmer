@@ -8,6 +8,30 @@ const CROPS = Object.freeze({
   nether_wart: { age: 3, seed: 'nether_wart', soil: 'soul_sand', produce: 'nether_wart' }
 });
 const FARM_ITEMS = new Set(Object.values(CROPS).flatMap(r => [r.seed, r.produce]));
+const TREE_TYPES = Object.freeze({
+  oak_log: 'oak_leaves',
+  spruce_log: 'spruce_leaves',
+  birch_log: 'birch_leaves',
+  jungle_log: 'jungle_leaves',
+  acacia_log: 'acacia_leaves',
+  dark_oak_log: 'dark_oak_leaves',
+  mangrove_log: 'mangrove_leaves',
+  cherry_log: 'cherry_leaves',
+  pale_oak_log: 'pale_oak_leaves'
+});
+
+const TREE_LOGS = new Set(Object.keys(TREE_TYPES));
+
+const TREE_GROUND = new Set([
+  'grass_block',
+  'dirt',
+  'coarse_dirt',
+  'rooted_dirt',
+  'podzol',
+  'mycelium',
+  'mud',
+  'moss_block'
+]);
 const EDIBLE = new Set([
   'bread', 'apple', 'golden_carrot', 'carrot', 'potato', 'baked_potato', 'beetroot',
   'cooked_beef', 'cooked_porkchop', 'cooked_mutton', 'cooked_chicken',
