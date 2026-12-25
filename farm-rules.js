@@ -1,13 +1,6 @@
 'use strict';
 
-const CROPS = Object.freeze({
-  wheat: { age: 7, seed: 'wheat_seeds', soil: 'farmland', produce: 'wheat' },
-  carrots: { age: 7, seed: 'carrot', soil: 'farmland', produce: 'carrot' },
-  potatoes: { age: 7, seed: 'potato', soil: 'farmland', produce: 'potato' },
-  beetroots: { age: 3, seed: 'beetroot_seeds', soil: 'farmland', produce: 'beetroot' },
-  nether_wart: { age: 3, seed: 'nether_wart', soil: 'soul_sand', produce: 'nether_wart' }
-});
-const FARM_ITEMS = new Set(Object.values(CROPS).flatMap(r => [r.seed, r.produce]));
+
 const TREE_TYPES = Object.freeze({
   oak_log: 'oak_leaves',
   spruce_log: 'spruce_leaves',
