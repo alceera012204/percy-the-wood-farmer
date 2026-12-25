@@ -6,7 +6,7 @@ const { makeSession } = require('./index');
 const R = require('./farm-rules');
 const config = require('./settings.json');
 
-test('only fully grown supported crops are mature', () => {
+test('storage keeps seed and food reserves and never deposits equipment'
   const block = (name, age) => ({ name, getProperties: () => ({ age }) });
   assert.equal(R.mature(block('wheat',6)),false);
   assert.equal(R.mature(block('wheat',7)),true);
