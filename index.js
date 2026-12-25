@@ -643,6 +643,16 @@ function makeSession(
       }
 
       if (!treeInside(p)) continue;
+      if (!bot.canDigBlock(block)) {
+        try {
+          await travel(p, id, 3, false, 5000);
+          check(id);
+        } catch (err) {
+          if (err.message === CANCEL) throw err;
+          continue;
+        }
+      }
+      
       if (!bot.canDigBlock(block)) continue;
 
       const below = bot.entity.position
