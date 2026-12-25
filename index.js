@@ -1748,7 +1748,7 @@ function afkTick() {
   }
   const status = () => ({
   connected: alive,
-  mode: mode.afk ? 'AFK' : 'Normal',
+  mode: mode.afk ? 'AFK' : mode.workMode,
   task: active?.name || idleReason,
   health: bot.health,
   hunger: bot.food,
