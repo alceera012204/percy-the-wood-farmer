@@ -9,7 +9,6 @@ const {
 } = require('./chest-memory');
 const {
   FARM_ITEMS, HOSTILES,
-  TREE_TYPES, TREE_LOGS, TREE_GROUND,
   SCAFFOLD_BLOCKS,
   isTreeLog, isNaturalLeaf, isTreeGround,
   dimensionName, keyOf, isAir, inArea,
@@ -24,10 +23,9 @@ const options = {
   height: bounded(config.farm['vertical-range'], 48, 2, 64),
   scanRadius: bounded(config.farm['scan-radius'], 64, 4, 128),
   protectHomeRadius: bounded(config.farm['protect-home-radius'], 24, 8, 64),
-  scanInterval: bounded(config.farm['scan-interval-ms'], 8000, 4000, 60000),
-  batch: bounded(config.farm['batch-size'], 32, 1, 32),
+  scanInterval: bounded(config.farm['scan-interval-ms'], 1000, 1000, 60000),
+  batch: bounded(config.farm['batch-size'], 64, 1, 128),
   storageRadius: bounded(config.farm['storage-radius'], 32, 4, 64),
-  seedReserve: 0,
   foodReserve: bounded(config.farm['food-reserve'], 24, 4, 64),
   freeSlots: bounded(config.farm['minimum-free-slots'], 4, 1, 12),
   threatRange: bounded(config.defense.range, 8, 3, 16),
@@ -37,6 +35,72 @@ const options = {
 const WAIT = ms => new Promise(resolve => setTimeout(resolve, ms));
 const CANCEL = 'Task interrupted';
 const CHUNK_READY_DELAY = 2000;
+
+const JUNK_ITEMS = new Set([
+    // Seeds
+    'wheat_seeds',
+    'beetroot_seeds',
+    'melon_seeds',
+    'pumpkin_seeds',
+    'torchflower_seeds',
+    'pitcher_pod',
+    // Grass and vegetation
+    'short_grass',
+    'tall_grass',
+    'fern',
+    'large_fern',
+    'dead_bush',
+    'vine',
+    'glow_lichen',
+    'hanging_roots',
+    'leaf_litter',
+    'bush',
+    'firefly_bush',
+    'short_dry_grass',
+    'tall_dry_grass',
+    'seagrass',
+    'lily_pad',
+    // Flowers
+    'dandelion',
+    'poppy',
+    'blue_orchid',
+    'allium',
+    'azure_bluet',
+    'red_tulip',
+    'orange_tulip',
+    'white_tulip',
+    'pink_tulip',
+    'oxeye_daisy',
+    'cornflower',
+    'lily_of_the_valley',
+    'sunflower',
+    'lilac',
+    'rose_bush',
+    'peony',
+    'pink_petals',
+    'wildflowers',
+    'closed_eyeblossom',
+    'open_eyeblossom',
+    // Unnecessary natural blocks
+    'sand',
+    'red_sand',
+    'gravel',
+    'clay_ball',
+    'snowball',
+    'mud',
+    'moss_block',
+    'moss_carpet',
+    'pale_moss_block',
+    'pale_moss_carpet',
+    'pale_hanging_moss',
+    'rooted_dirt',
+    // Unwanted mob drops
+    'rotten_flesh',
+    'spider_eye',
+    'feather',
+    'ink_sac',
+    'glow_ink_sac'
+  ]);
 
 function makeSession(
   bot,
@@ -57,7 +121,9 @@ function makeSession(
   let harvested = 0, stored = 0, lastStatus = 0, chestCursor = 0;
   const retry = new Map(); // Bounded retry list; cleared incrementally.
   let currentTree = null;
-  const placedScaffolds = new Map();
+  const pendingPlanting = mode.pendingPlanting ??= [];
+  let nextPlantRetry = 0;
+  const placedScaffolds = mode.placedScaffolds ??= new Map();
   const scaffoldOptions = {
     enabled: true,
     maxHeight: 32,
@@ -65,7 +131,6 @@ function makeSession(
     cleanup: true
   };
   const move = new Movements(bot);
-  move.canDig = false;
   move.canDig = false;
   move.allowSprinting = true;
   move.allow1by1towers = false;
@@ -307,39 +372,26 @@ function makeSession(
   }
 
   // --- Tree discovery and scaffolding ---
-  function findNaturalTree() {
-    const candidates = findTreeCandidates();
+  function findNaturalTree(hanging = false) {
     const inspected = new Set();
     let nearestTree = null;
     let nearestDistance = Infinity;
-    for (const p of candidates) {
+    for (const p of findTreeCandidates()) {
       if (inspected.has(keyOf(p))) continue;
-      const tree = inspectTree(p);
-      if (!tree) {
       inspected.add(keyOf(p));
-      defer(p, 60000);
-      continue;
+      const tree = inspectTree(p, hanging);
+      if (!tree) continue;
+      for (const log of tree.logs) inspected.add(keyOf(log));
+      const distance = bot.entity.position.distanceTo(tree.origin);
+      if (distance < nearestDistance) {
+        nearestTree = tree;
+        nearestDistance = distance;
+      }
     }
-    for (const log of tree.logs) {
-      inspected.add(keyOf(log));
-    }
-    const distance = bot.entity.position.distanceTo(tree.origin);
-    if (distance < nearestDistance) {
-      nearestTree = tree;
-      nearestDistance = distance;
-    }
+    if (nearestTree) console.log('[Tree] Selected nearest tree at ' + nearestDistance.toFixed(1) + ' blocks');
+    return nearestTree;
   }
 
-  if (nearestTree) {
-    console.log(
-      '[Tree] Selected nearest tree at ' +
-      nearestDistance.toFixed(1) + ' blocks'
-    );
-  }
-
-  return nearestTree;
-}
-  
   function getScaffoldItem() {
     for (const name of SCAFFOLD_BLOCKS) {
       const item = items().find(i => i.name === name);
@@ -380,7 +432,11 @@ function makeSession(
     if (above && !isAir(above) && treeInside(above.position) && bot.canDigBlock(above) &&
         ((currentTree && isNaturalLeaf(above,currentTree.name) && currentTree.originalLogs.some(p => p.distanceTo(above.position)<=4)) ||
          (mode.workMode === 'cleanup' && isCleanupLeaf(above)))) {
-      await bot.dig(above,true); check(id);
+      if (bot.heldItem) await bot.unequip('hand');
+      check(id);
+      const fresh = bot.blockAt(above.position);
+      if (fresh?.name !== above.name || !bot.canDigBlock(fresh)) return false;
+      await bot.dig(fresh,true); check(id);
       if (!isAir(bot.blockAt(above.position))) return false;
       return await scaffoldUp(id);
     }
@@ -505,7 +561,7 @@ function makeSession(
     );
 
     if (tool) {
-      await bot.equip(tool, 'hand');
+      if (bot.heldItem?.slot !== tool.slot || bot.heldItem?.name !== tool.name) await bot.equip(tool, 'hand');
     } else if (bot.heldItem) {
       await bot.unequip('hand');
     }
@@ -572,11 +628,25 @@ function makeSession(
           safeLanding = true;
           break;
         }
-  
+
         if (!isAir(landing)) break;
       }
-  
+
       if (!safeLanding || !bot.canDigBlock(block)) {
+        for (const [dx, dz] of [[1,0],[-1,0],[0,1],[0,-1]]) {
+          for (let dy = -3; dy <= 0; dy++) {
+            const q = feet.offset(dx, dy, dz);
+            const floor = bot.blockAt(q.offset(0,-1,0));
+            if (!inside(q) || floor?.boundingBox !== 'block' ||
+                /lava|magma|campfire|cactus|fire|powder_snow/.test(floor.name) ||
+                !isAir(bot.blockAt(q)) || !isAir(bot.blockAt(q.offset(0,1,0)))) continue;
+            try {
+              await travel(q,id,0,false,4000);
+              check(id);
+              if (!placedScaffolds.has(keyOf(bot.entity.position.floored().offset(0,-1,0)))) return true;
+            } catch (err) { if (err.message === CANCEL) throw err; }
+          }
+        }
         console.log('[Scaffold] Safe descent unavailable');
         return false;
       }
@@ -652,7 +722,7 @@ function makeSession(
           continue;
         }
       }
-      
+
       if (!bot.canDigBlock(block)) continue;
 
       const below = bot.entity.position
@@ -660,8 +730,13 @@ function makeSession(
 
        if (keyOf(below) === key) continue;
 
-      await equipScaffoldTool(block, id);
-      await bot.dig(block, true);
+      const fresh = bot.blockAt(p);
+      if (!treeInside(p) || fresh?.name !== record.name || !bot.canDigBlock(fresh)) continue;
+      await equipScaffoldTool(fresh, id);
+      check(id);
+      const confirmed = bot.blockAt(p);
+      if (confirmed?.name !== record.name || !bot.canDigBlock(confirmed)) continue;
+      await bot.dig(confirmed, true);
 
       if (isAir(bot.blockAt(p))) {
         placedScaffolds.delete(key);
@@ -672,7 +747,7 @@ function makeSession(
       await WAIT(300);
     }
 
-    return placedScaffolds.size === 0;
+    return !placedScaffolds.has(keyOf(bot.entity.position.floored().offset(0,-1,0)));
   }
   // Rotate climbing columns after failures instead of rebuilding the same tower.
   const climbCursor = new Map();
@@ -689,6 +764,7 @@ function makeSession(
       check(id);
       const [dx,dz] = columns[(cursor+i)%columns.length];
       climbCursor.set(key, (cursor+i+1)%columns.length);
+      if (climbCursor.size > 256) climbCursor.delete(climbCursor.keys().next().value);
       let stand = null;
       for (let y = 0; y <= scaffoldOptions.maxHeight; y++) {
         const q = p.offset(dx,-y,dz);
@@ -747,7 +823,7 @@ function makeSession(
 
     check(id);
 
-    if (bot.blockAt(p)?.name === logName) {
+    if (!bot.blockAt(p) || bot.blockAt(p).name === logName) {
       return false;
     }
 
@@ -869,7 +945,6 @@ function makeSession(
       if (!cleaned) return;
     }
 
-    await collectDrops(bot.entity.position.clone(), id);
   }
   async function replantTree(tree, id) {
     check(id);
@@ -1043,6 +1118,7 @@ function makeSession(
     }
 
     let batchCount = 0;
+    const failedLogs = new Set();
 
     while (
       currentTree.logs.length > 0 &&
@@ -1056,36 +1132,36 @@ function makeSession(
           chooseFood(items(), bot.registry, bot.food, 0))) {
         break;
       }
-      
-      currentTree.logs.sort((a, b) => {
-  if (a.y !== b.y) {
-    return b.y - a.y;
-  }
 
-  return bot.entity.position.distanceTo(a) -
-    bot.entity.position.distanceTo(b);
-});
-      const p = currentTree.logs[0];
+      currentTree.logs.sort((a, b) => {
+        const reachable = p => { const block = bot.blockAt(p); return block && bot.canDigBlock(block) ? 1 : 0; };
+        const preference = placedScaffolds.has(keyOf(bot.entity.position.floored().offset(0,-1,0)))
+          ? reachable(b) - reachable(a) : 0;
+        return preference || b.y - a.y || bot.entity.position.distanceTo(a) - bot.entity.position.distanceTo(b);
+      });
+      const p = currentTree.logs.find(p => !failedLogs.has(keyOf(p)));
+      if (!p) break;
+      const removeLog = () => { currentTree.logs = currentTree.logs.filter(q => keyOf(q) !== keyOf(p)); };
 
       if (!treeInside(p) ||
         bot.blockAt(p)?.name !== currentTree.name) {
-        currentTree.logs.shift();
+        removeLog();
         continue;
       }
 
       try {
         if (await harvestLog(p, currentTree.name, id)) {
           batchCount++;
-          currentTree.logs.shift();
+          removeLog();
         } else {
           console.log('[Tree] Unfinished log. Will retry.');
-          break;
+          failedLogs.add(keyOf(p));
         }
       } catch (err) {
         if (err.message === CANCEL) throw err;
 
         console.log('[Tree] Harvest retry: ' + err.message);
-        break;
+        failedLogs.add(keyOf(p));
       }
     }
 
@@ -1113,15 +1189,13 @@ function makeSession(
     }
     const finishedTree = currentTree;
 
-      const fullyHarvested = finishedTree.originalLogs.every(p =>
-        bot.blockAt(p) &&
-        bot.blockAt(p).name !== finishedTree.name
-      );
-
-      if (fullyHarvested) {
+      {
+        await collectDrops(bot.entity.position.clone(), id);
+        check(id);
         console.log('[Tree] Clearing remaining leaves');
         await clearTreeLeaves(finishedTree, id);
         check(id);
+        if (placedScaffolds.has(keyOf(bot.entity.position.floored().offset(0,-1,0)))) return batchCount > 0;
         console.log('[Tree] Collecting remaining dropped items');
         await collectDrops(bot.entity.position.clone(), id);
         check(id);
@@ -1135,7 +1209,8 @@ function makeSession(
         if (planted) {
           console.log('[Replant] Planting completed successfully');
         } else {
-          console.log('[Replant] Planting unsuccessful');
+          console.log('[Replant] Planting unsuccessful; queued for retry');
+          if (pendingPlanting.length < 64) pendingPlanting.push(finishedTree);
         }
       }
 
@@ -1722,7 +1797,7 @@ function makeSession(
       return false;
     }
 
-    if (placedScaffolds.size > 0) {
+    if (placedScaffolds.has(keyOf(bot.entity.position.floored().offset(0,-1,0)))) {
       return false;
     }
 
@@ -1827,71 +1902,7 @@ function makeSession(
 
   // --- Work scheduling ---
   async function discardJunk(id) {
-  const junk = new Set([
-    // Seeds
-    'wheat_seeds',
-    'beetroot_seeds',
-    'melon_seeds',
-    'pumpkin_seeds',
-    'torchflower_seeds',
-    'pitcher_pod',
-    // Grass and vegetation
-    'short_grass',
-    'tall_grass',
-    'fern',
-    'large_fern',
-    'dead_bush',
-    'vine',
-    'glow_lichen',
-    'hanging_roots',
-    'leaf_litter',
-    'bush',
-    'firefly_bush',
-    'short_dry_grass',
-    'tall_dry_grass',
-    'seagrass',
-    'lily_pad',
-    // Flowers
-    'dandelion',
-    'poppy',
-    'blue_orchid',
-    'allium',
-    'azure_bluet',
-    'red_tulip',
-    'orange_tulip',
-    'white_tulip',
-    'pink_tulip',
-    'oxeye_daisy',
-    'cornflower',
-    'lily_of_the_valley',
-    'sunflower',
-    'lilac',
-    'rose_bush',
-    'peony',
-    'pink_petals',
-    'wildflowers',
-    'closed_eyeblossom',
-    'open_eyeblossom',
-    // Unnecessary natural blocks
-    'sand',
-    'red_sand',
-    'gravel',
-    'clay_ball',
-    'snowball',
-    'mud',
-    'moss_block',
-    'moss_carpet',
-    'pale_moss_block',
-    'pale_moss_carpet',
-    'pale_hanging_moss',
-    'rooted_dirt',
-    // Unwanted mob drops
-    'rotten_flesh',
-    'spider_eye',
-    'feather',
-    'ink_sac',
-    'glow_ink_sac'
-  ]);
+
   for (const item of items()) {
     check(id);
     // Protect essential farming supplies
@@ -1903,7 +1914,7 @@ function makeSession(
     }
     // Identify unnecessary items
     if (
-      junk.has(item.name) ||
+      JUNK_ITEMS.has(item.name) ||
       item.name.endsWith('_leaves') ||
       item.name.endsWith('_carpet')
     ) {
@@ -1925,13 +1936,7 @@ function makeSession(
     }
   }
 }
-  function findHangingTree() {
-    for (const p of findTreeCandidates()) {
-      const tree = inspectTree(p,true);
-      if (tree) return tree;
-    }
-    return null;
-  }
+  const findHangingTree = () => findNaturalTree(true);
   function isCleanupLeaf(b) {
     return !!b && b.name.endsWith('_leaves') &&
       String(b.getProperties?.()?.persistent) === 'false' &&
@@ -2017,6 +2022,15 @@ function makeSession(
       }
 
       return;
+    }
+
+    if (!currentTree && pendingPlanting.length && clock() >= nextPlantRetry) {
+      nextPlantRetry = clock() + 30000;
+      const tree = pendingPlanting[0];
+      const planted = await replantTree(tree, id);
+      check(id);
+      pendingPlanting.shift();
+      if (!planted) pendingPlanting.push(tree);
     }
 
     if (!currentTree && mode.workMode !== 'cleanup') await collectDrops(bot.entity.position.clone(), id);
@@ -2468,7 +2482,7 @@ function main() {
         periodicReconnectTimer = setTimeout(() => {
           if (bot !== instance || stopping) return;
 
-          console.log('[Bot] Scheduled 10-minute reconnect.');
+          console.log('[Bot] Scheduled reconnect.');
 
           session?.close();
           session = null;
