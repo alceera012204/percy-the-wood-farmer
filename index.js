@@ -104,12 +104,6 @@ function makeSession(
     }
     lowerShield();
   }
-  function rememberPlot(p, crop) {
-    const k = keyOf(p);
-    plotMemory.delete(k);
-    plotMemory.set(k, { position: p.clone(), crop });
-    while (plotMemory.size > 128) plotMemory.delete(plotMemory.keys().next().value);
-  }
   function defer(p, delay = 45000) {
     const k = keyOf(p);
     retry.delete(k);
