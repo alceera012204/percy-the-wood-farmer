@@ -16,19 +16,20 @@
     "dimension": "overworld"
   },
   "farm": {
-    "radius": 32,
-    "vertical-range": 12,
-    "scan-radius": 16,
+    "radius": 128,
+    "vertical-range": 48,
+    "scan-radius": 64,
     "scan-interval-ms": 4000,
-    "batch-size": 16,
-    "repair-empty-plots": true,
+    "batch-size": 32,
+    "repair-empty-plots": false,
     "storage-radius": 32,
     "storage-chests": [],
     "use-nearby-chests": true,
-    "seed-reserve": 16,
+    "seed-reserve": 0,
     "food-reserve": 24,
-    "minimum-free-slots": 4
-  },
+    "minimum-free-slots": 4,
+    "protect-home-radius": 24
+},
   "defense": {
     "enabled": true,
     "range": 8,
