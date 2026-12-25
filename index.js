@@ -1061,14 +1061,37 @@ async function retrieveSupplies(id, kind) {
   return false;
 }
   async function eat(id) {
+  check(id);
+
+  let food = chooseFood(
+    items(), bot.registry, bot.food, 0
+  );
+
+  if (!food && clock() >= nextSupply) {
+    nextSupply = clock() + 15000;
+
+    await retrieveSupplies(id, 'food');
+
     check(id);
-    const food = chooseFood(items(), bot.registry, bot.food, options.seedReserve);
-    if (!food) { notice('Low hunger: food required from storage'); return; }
-    await bot.equip(food, 'hand');
-    check(id);
-    await bot.consume();
-    console.log('[Food] Ate ' + food.name);
+
+    food = chooseFood(
+      items(), bot.registry, bot.food, 0
+    );
   }
+
+  if (!food) {
+    notice('Low hunger: no available food');
+    return;
+  }
+
+  await bot.equip(food, 'hand');
+
+  check(id);
+
+  await bot.consume();
+
+  console.log('[Food] Ate ' + food.name);
+}
   async function sleepOnCommand(id) {
   check(id);
 
