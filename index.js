@@ -1039,6 +1039,14 @@ function makeSession(
         break;
       }
       
+      currentTree.logs.sort((a, b) => {
+  if (a.y !== b.y) {
+    return b.y - a.y;
+  }
+
+  return bot.entity.position.distanceTo(a) -
+    bot.entity.position.distanceTo(b);
+});
       const p = currentTree.logs[0];
 
       if (!treeInside(p) ||
