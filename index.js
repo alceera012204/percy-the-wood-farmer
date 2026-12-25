@@ -454,7 +454,9 @@ function makeSession(
 
       const target = bot.blockAt(p);
 
-      if (!isTreeLog(target)) return false;
+      if (!isTreeLog(target) && !isNaturalLeaf(target, currentTree?.name)) 
+      { return false;
+      }
 
       if (bot.canDigBlock(target)) {
         return true;
