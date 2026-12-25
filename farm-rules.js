@@ -102,17 +102,16 @@ function matchingChest(items, name) {
     items.every(i => i.name === name);
 }
 module.exports = {
-  CROPS,
   FARM_ITEMS,
   EDIBLE,
   HOSTILES,
-  TREE_TYPES, TREE_LOGS, TREE_GROUND,
-SCAFFOLD_BLOCKS,
+  TREE_TYPES,
+  TREE_LOGS,
   TREE_GROUND,
+  SCAFFOLD_BLOCKS,
   dimensionName,
   keyOf,
   isAir,
-  mature,
   inArea,
   total,
   surplus,
