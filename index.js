@@ -868,8 +868,13 @@ function makeSession(
     const required = largeTree ? 4 : 1;
 
     if (total(items(), saplingName) < required) {
-      return false;
-    }
+      console.log(
+        '[Replant] Insufficient ' + saplingName +
+        '. Required: ' + required +
+        ', Available: ' + total(items(), saplingName)
+      );
+    return false;
+  }
 
     const grounds = bot.findBlocks({
       point: tree.origin,
