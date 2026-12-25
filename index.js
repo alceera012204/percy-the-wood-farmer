@@ -20,7 +20,7 @@ const options = {
   scanInterval: bounded(config.farm['scan-interval-ms'], 8000, 4000, 60000),
   batch: bounded(config.farm['batch-size'], 32, 1, 32),
   storageRadius: bounded(config.farm['storage-radius'], 32, 4, 64),
-  seedReserve: bounded(config.farm['seed-reserve'], 16, 4, 64),
+  seedReserve: 0,
   foodReserve: bounded(config.farm['food-reserve'], 24, 4, 64),
   freeSlots: bounded(config.farm['minimum-free-slots'], 4, 1, 12),
   threatRange: bounded(config.defense.range, 8, 3, 16),
