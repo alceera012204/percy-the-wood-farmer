@@ -994,8 +994,7 @@ function makeSession(
 
       } catch (err) {
         if (err.message === CANCEL) throw err;
-
-        // Avoid creating multiple incomplete planting sites.
+        console.log('[Replant] Planting failed: ' + err.message);
         return false;
       }
     }
@@ -1104,9 +1103,17 @@ function makeSession(
         console.log('[Tree] Collecting remaining dropped items');
         await collectDrops(bot.entity.position.clone(), id);
         check(id);
-        if (bot.food >= 18) {
-          await replantTree(finishedTree, id);
-          check(id);
+        if (bot.food <= 6) {
+          console.log('[Replant] Waiting for food');
+          return batchCount > 0;
+        }
+        console.log('[Replant] Starting planting stage');
+        const planted = await replantTree(finishedTree, id);
+        check(id);
+        if (planted) {
+          console.log('[Replant] Planting completed successfully');
+        } else {
+          console.log('[Replant] Planting unsuccessful');
         }
       }
 
