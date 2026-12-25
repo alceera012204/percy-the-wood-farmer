@@ -1,0 +1,987 @@
+'use strict';
+
+const http = require('node:http');
+const config = require('./settings.json');
+const R = require('./farm-rules');
+const {
+  rememberChest,
+  getRememberedItem
+} = require('./chest-memory');
+const { CROPS, FARM_ITEMS, HOSTILES, dimensionName, keyOf, isAir, mature, inArea,
+  total, surplus, chooseFood, bestWeapon, matchingChest, materialRank } = R;
+
+const bounded = (value, fallback, min, max) => Number.isFinite(Number(value))
+  ? Math.max(min, Math.min(max, Math.floor(Number(value)))) : fallback;
+const options = {
+  radius: bounded(config.farm.radius, 32, 4, 64),
+  height: bounded(config.farm['vertical-range'], 12, 2, 32),
+  scanRadius: bounded(config.farm['scan-radius'], 16, 4, 24),
+  scanInterval: bounded(config.farm['scan-interval-ms'], 8000, 4000, 60000),
+  batch: bounded(config.farm['batch-size'], 32, 1, 32),
+  storageRadius: bounded(config.farm['storage-radius'], 32, 4, 64),
+  seedReserve: bounded(config.farm['seed-reserve'], 16, 4, 64),
+  foodReserve: bounded(config.farm['food-reserve'], 24, 4, 64),
+  freeSlots: bounded(config.farm['minimum-free-slots'], 4, 1, 12),
+  threatRange: bounded(config.defense.range, 8, 3, 16),
+  retreatHealth: bounded(config.defense['retreat-health'], 8, 2, 16),
+  attackRange: Math.max(2, Math.min(3.2, Number(config.defense['attack-range']) || 3.2))
+};
+const WAIT = ms => new Promise(resolve => setTimeout(resolve, ms));
+const CANCEL = 'Task interrupted';
+const CHUNK_READY_DELAY = 2000;
+
+function makeSession(
+  bot,
+  { Movements, goals },
+  clock = Date.now,
+  mode = { afk: false }
+) {
+  const home = config.home;
+  let alive = true, active = null, generation = 0, nextFarm = 0;
+  let bedRequest = null;
+  let nextCrouch = 0;
+  let crouchUntil = 0;
+  let nextAfkTravel = 0;
+  let afkArrived = false;
+  let nextAttack = 0, nextRetreat = 0, nextEat = 0, nextStorage = 0, shield = false;
+  let container = null, ticker = null, idleReason = 'Waiting for world', nextNotice = 0;
+  let harvested = 0, planted = 0, stored = 0, lastStatus = 0, chestCursor = 0;
+  const plotMemory = new Map(); // Only unfinished replants, limited to 128 positions.
+  const retry = new Map(); // Bounded retry list; cleared incrementally.
+  const move = new Movements(bot);
+  move.canDig = false;
+  move.allow1by1towers = false;
+  move.allowParkour = false;
+  move.allowFreeMotion = false;
+  move.allowSprinting = false;
+  move.maxDropDown = 2;
+  move.scafoldingBlocks = [];
+  move.liquidCost = 1000;
+  move.infiniteLiquidDropdownDistance = false;
+  if (Array.isArray(move.exclusionAreasStep)) {
+    move.exclusionAreasStep.push(block => block?.position &&
+      !inArea(block.position, home, Math.max(options.radius, options.storageRadius) + 2, options.height + 2) ? 100 : 0);
+  }
+  bot.pathfinder.setMovements(move);
+  const notice = msg => {
+    idleReason = msg;
+    if (clock() >= nextNotice) {
+      nextNotice = clock() + 30000;
+      console.log('[Farm] ' + msg);
+    }
+  };
+  const correctDimension = () => dimensionName(bot.game?.dimension) === dimensionName(home.dimension);
+  const inside = p => correctDimension() && inArea(p, home, options.radius, options.height);
+  const storageInside = p => correctDimension() && inArea(p, home, options.storageRadius, options.height);
+  const ready = () => alive && bot.entity?.position && bot.health > 0;
+  const items = () => bot.inventory.items();
+  const within = (p, n) => bot.entity.position.distanceTo(p) <= n;
+  function eligibleThreats() {
+    if (!config.defense.enabled || !ready()) return [];
+    return Object.values(bot.entities || {}).filter(e => e?.position && e.isValid !== false &&
+      ['mob', 'hostile'].includes(e.type) && HOSTILES.has(e.name) && within(e.position, options.threatRange))
+      .sort((a,b) => bot.entity.position.distanceTo(a.position) - bot.entity.position.distanceTo(b.position));
+  }
+  function check(id, defend = false) {
+    if (!ready() || id !== generation || (!defend && (!correctDimension() || eligibleThreats().length))) throw new Error(CANCEL);
+  }
+  function lowerShield() {
+    if (!shield) return;
+    try { bot.deactivateItem(); } catch {}
+    shield = false;
+  }
+  function stopMotion() {
+    try { bot.pathfinder.setGoal(null); } catch {}
+    try { Promise.resolve(bot.stopDigging()).catch(() => {}); } catch {}
+    try { bot.clearControlStates(); } catch {}
+  }
+  function interrupt() {
+    generation++;
+    stopMotion();
+    if (container) {
+      try { container.close(); } catch {}
+      container = null;
+    }
+    lowerShield();
+  }
+  function rememberPlot(p, crop) {
+    const k = keyOf(p);
+    plotMemory.delete(k);
+    plotMemory.set(k, { position: p.clone(), crop });
+    while (plotMemory.size > 128) plotMemory.delete(plotMemory.keys().next().value);
+  }
+  function defer(p, delay = 45000) {
+    const k = keyOf(p);
+    retry.delete(k);
+    retry.set(k, clock() + delay);
+    while (retry.size > 128) retry.delete(retry.keys().next().value);
+  }
+  const available = p => (retry.get(keyOf(p)) || 0) <= clock();
+  function run(name, fn) {
+    if (active || !ready()) return;
+    const id = ++generation;
+    const task = { name, id, started: clock() };
+    active = task;
+    Promise.resolve().then(() => fn(id)).catch(err => {
+      if (err.message !== CANCEL && alive) console.log('[' + name + '] ' + err.message);
+    }).finally(() => {
+      if (active === task) {
+        stopMotion();
+        active = null;
+      }
+    });
+  }
+  async function travel(p, id, reach = 2, defend = false, timeout = 20000) {
+    check(id, defend);
+    if (within(p, reach + 0.4)) return;
+    const goal = new goals.GoalNear(Math.floor(p.x), Math.floor(p.y), Math.floor(p.z), reach);
+    let timeoutId;
+    bot.pathfinder.setMovements(move);
+    try {
+      await Promise.race([
+        bot.pathfinder.goto(goal),
+        new Promise((_, reject) => {
+          timeoutId = setTimeout(() => reject(new Error('Navigation timeout')), timeout);
+        })
+      ]);
+      check(id, defend);
+      if (!within(p, reach + 1.5)) throw new Error('Arrival not confirmed');
+    } finally {
+      clearTimeout(timeoutId);
+      if (bot.pathfinder.goal === goal) bot.pathfinder.setGoal(null);
+    }
+  }
+  async function plant(p, crop, id) {
+    check(id);
+    if (!inside(p)) return false;
+    const rule = CROPS[crop], soil = bot.blockAt(p.offset(0,-1,0));
+    if (!rule || soil?.name !== rule.soil || !isAir(bot.blockAt(p))) return false;
+    const seed = items().find(i => i.name === rule.seed);
+    if (!seed) return false;
+    await bot.equip(seed, 'hand');
+    check(id);
+    if (!isAir(bot.blockAt(p)) || bot.blockAt(soil.position)?.name !== rule.soil) return false;
+    try { await bot.placeBlock(soil, p.minus(soil.position)); } catch (err) {
+      if (bot.blockAt(p)?.name !== crop) throw err;
+    }
+    check(id);
+    if (bot.blockAt(p)?.name !== crop) return false;
+    planted++;
+    plotMemory.delete(keyOf(p));
+    return true;
+  }
+  async function collectDrops(p, id) {
+    // At most two short collection movements, and only crop drops near this plot.
+    for (let j = 0; j < 2; j++) {
+      check(id);
+      const drop = Object.values(bot.entities || {}).filter(e => {
+        if (e?.name !== 'item' || !e.position || !inside(e.position) ||
+            e.position.distanceTo(p) > 3 || !within(e.position, 4)) return false;
+        try { return FARM_ITEMS.has(e.getDroppedItem()?.name); } catch { return false; }
+      }).sort((a,b) => bot.entity.position.distanceTo(a.position) - bot.entity.position.distanceTo(b.position))[0];
+      if (!drop) break;
+      if (!within(drop.position, 0.9)) await travel(drop.position, id, 0, false, 4000);
+      await WAIT(350);
+    }
+  }
+  async function harvest(p, id) {
+    check(id);
+    await travel(p, id, 1);
+    check(id);
+    const block = bot.blockAt(p);
+    if (!inside(p) || !mature(block) || !bot.canDigBlock(block)) return false;
+    const crop = block.name;
+    if (bot.heldItem && /_(sword|axe|pickaxe|shovel|hoe)$/.test(bot.heldItem.name)) {
+      await bot.unequip('hand');
+      check(id);
+    }
+    // Record before digging so an interrupted harvest can be repaired later.
+    rememberPlot(p, crop);
+    await bot.dig(block, true);
+    harvested++;
+    await WAIT(500);
+    check(id);
+    try { await collectDrops(p, id); } catch (err) { if (err.message === CANCEL) throw err; }
+    check(id);
+    if (await plant(p, crop, id)) console.log('[Farm] Harvested and replanted ' + crop);
+    else notice('Waiting for seeds to replant ' + crop);
+    return true;
+  }
+  function inferCrop(p, soilName) {
+    const nearby = new Set();
+    for (const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1]]) {
+      const b = bot.blockAt(p.offset(dx,0,dz));
+      if (CROPS[b?.name]?.soil === soilName) nearby.add(b.name);
+    }
+    return nearby.size === 1 ? [...nearby][0] : null;
+  }
+  function repairCandidate() {
+    if (!config.farm['repair-empty-plots']) return null;
+    for (const [k, v] of plotMemory) {
+      if (!inside(v.position)) continue;
+      const b = bot.blockAt(v.position);
+      if (b && !isAir(b)) { plotMemory.delete(k); continue; }
+      if (available(v.position) && within(v.position, options.scanRadius) &&
+          total(items(), CROPS[v.crop].seed) > 0) return v;
+    }
+    const soils = bot.findBlocks({
+      matching: b => b.name === 'farmland' || b.name === 'soul_sand',
+      maxDistance: options.scanRadius, count: 64
+    });
+    for (const soil of soils) {
+      const p = soil.offset(0,1,0);
+      if (!inside(p) || !available(p) || !isAir(bot.blockAt(p))) continue;
+      const crop = inferCrop(p, bot.blockAt(soil)?.name);
+      if (crop && total(items(), CROPS[crop].seed) > 0) return { position: p, crop };
+    }
+    return null;
+  }
+  function chestPositions() {
+    const explicit = config.farm['storage-chests'] || [];
+    const keys = new Set(explicit.map(keyOf));
+    if (!explicit.length && !config.farm['use-nearby-chests']) return [];
+    const positions = bot.findBlocks({
+      matching: b => ['chest','trapped_chest'].includes(b.name) &&
+        b.getProperties?.()?.type !== 'right',
+      maxDistance: options.storageRadius, count: 64
+    });
+    return positions.filter(p => storageInside(p) && available(p) && (!keys.size || keys.has(keyOf(p))))
+      .sort((a,b) => bot.entity.position.distanceTo(a) - bot.entity.position.distanceTo(b));
+  }
+  async function store(id) {
+  
+
+  const dimension = bot.game?.dimension;
+
+  const wanted = () =>
+    [...FARM_ITEMS].filter(name =>
+      surplus(items(), name, options) > 0
+    );
+
+  if (!wanted().length) return;
+    nextStorage = clock() + 30000;
+
+if (active) active.name = 'Storage';
+
+  const positions = chestPositions();
+
+  if (!positions.length) return;
+
+  // Prioritize remembered matching chests.
+  const selected = positions.filter(p =>
+    wanted().includes(
+      getRememberedItem(dimension, p)
+    )
+  ).slice(0, 2);
+
+  // Continue discovering other chests.
+  const browse = [...positions].sort((a, b) =>
+    keyOf(a).localeCompare(keyOf(b))
+  );
+
+  for (
+    let i = 0;
+    i < browse.length && selected.length < 4;
+    i++
+  ) {
+    const p = browse[chestCursor % browse.length];
+    chestCursor++;
+
+    if (!selected.some(s => keyOf(s) === keyOf(p))) {
+      selected.push(p);
+    }
+  }
+
+  chestCursor %= browse.length;
+
+  for (const p of selected) {
+    check(id);
+
+    if (!wanted().length) break;
+
+    try {
+      await travel(p, id, 2);
+      check(id);
+
+      const block = bot.blockAt(p);
+
+      if (
+        !storageInside(p) ||
+        !['chest', 'trapped_chest'].includes(block?.name)
+      ) continue;
+
+      const chest = await bot.openContainer(block);
+      container = chest;
+
+      try {
+        check(id);
+
+        const contents = chest.containerItems();
+        const name = contents[0]?.name;
+
+        // Reject empty, mixed or non-farm chests.
+        if (
+          !name ||
+          !FARM_ITEMS.has(name) ||
+          !matchingChest(contents, name)
+        ) {
+          rememberChest(dimension, p, null);
+          continue;
+        }
+
+        // Remember verified crop chest.
+        rememberChest(dimension, p, name);
+
+        if (!wanted().includes(name)) continue;
+
+        for (let i = 0; i < 8; i++) {
+          check(id);
+
+          // Verify contents again before depositing.
+          if (!matchingChest(chest.containerItems(), name)) {
+            rememberChest(dimension, p, null);
+            break;
+          }
+
+          const amount = surplus(items(), name, options);
+
+          if (amount <= 0) break;
+
+          const item = items().find(i => i.name === name);
+
+          if (!item) break;
+
+          const depositAmount = Math.min(amount, item.count);
+
+          await chest.deposit(
+            item.type,
+            item.metadata ?? null,
+            depositAmount
+          );
+
+          stored += depositAmount;
+
+          console.log(
+            '[Storage] Stored ' + depositAmount + ' ' + name
+          );
+        }
+
+      } finally {
+        try { chest.close(); } catch {}
+
+        if (container === chest) {
+          container = null;
+        }
+      }
+
+    } catch (err) {
+      if (err.message === CANCEL) throw err;
+
+      defer(p);
+
+      console.log('[Storage] Skipped chest:', err.message);
+    }
+  }
+
+  // Continue searching on subsequent farming cycles.
+  if (wanted().length) {
+    nextStorage = clock() + 4000;
+  }
+}
+  async function equipDefense(id) {
+    check(id, true);
+    const weapon = bestWeapon(items());
+    if (weapon && bot.heldItem?.slot !== weapon.slot) await bot.equip(weapon, 'hand');
+    check(id, true);
+    const off = bot.inventory.slots[bot.getEquipmentDestSlot('off-hand')];
+    const availableShield = items().find(i => i.name === 'shield');
+    if (!off && availableShield) await bot.equip(availableShield, 'off-hand');
+  }
+  async function equipArmor(id) {
+    for (const [suffix, slot] of [['helmet','head'],['chestplate','torso'],['leggings','legs'],['boots','feet']]) {
+      check(id);
+      const current = bot.inventory.slots[bot.getEquipmentDestSlot(slot)];
+      const rank = i => materialRank[i?.name?.split('_')[0]] || 0;
+      const upgrade = items().filter(i => i.name.endsWith('_' + suffix) && rank(i) > rank(current))
+        .sort((a,b) => rank(b)-rank(a))[0];
+      if (upgrade) await bot.equip(upgrade, slot);
+    }
+  }
+  async function retreat(enemy, id) {
+    const p = bot.entity.position.floored();
+    const candidates = [];
+    for (const [dx,dz] of [[4,0],[-4,0],[0,4],[0,-4],[3,3],[3,-3],[-3,3],[-3,-3]]) {
+      for (const dy of [0,1,-1]) {
+        const target = p.offset(dx,dy,dz);
+        const floor = bot.blockAt(target.offset(0,-1,0));
+        if (inside(target) && floor?.boundingBox === 'block' &&
+            !/lava|magma|campfire|cactus|fire|powder_snow/.test(floor.name) &&
+            isAir(bot.blockAt(target)) && isAir(bot.blockAt(target.offset(0,1,0))) &&
+            target.distanceTo(enemy.position) >= p.distanceTo(enemy.position) + 2) candidates.push(target);
+      }
+    }
+    candidates.sort((a,b) => b.distanceTo(enemy.position) - a.distanceTo(enemy.position));
+    if (candidates[0]) {
+      console.log('[Defense] Retreating from ' + enemy.name);
+      await travel(candidates[0], id, 1, true, 6000);
+    } else notice('No safe retreat route inside farm');
+  }
+  async function defend(enemy, id) {
+    check(id, true);
+    const now = clock();
+    if (enemy.name === 'creeper' || bot.health <= options.retreatHealth) {
+      if (now >= nextRetreat) {
+        nextRetreat = now + 2500;
+        lowerShield();
+        await retreat(enemy, id);
+      }
+      return;
+    }
+    await equipDefense(id);
+    check(id, true);
+    const current = bot.entities[enemy.id];
+    if (!current?.position || !HOSTILES.has(current.name)) return;
+    await bot.lookAt(current.position.offset(0, 1, 0));
+    check(id, true);
+    const target = bot.entities[enemy.id];
+    const off = bot.inventory.slots[bot.getEquipmentDestSlot('off-hand')];
+    if (target?.position && HOSTILES.has(target.name) && target.name !== 'creeper' &&
+        within(target.position, options.attackRange) &&
+        clock() >= nextAttack && (typeof bot.canSeeEntity !== 'function' || bot.canSeeEntity(target))) {
+      lowerShield();
+      bot.attack(target);
+      nextAttack = clock() + (bot.heldItem?.name.endsWith('_axe') ? 1250 : 800);
+    } else if (off?.name === 'shield' && !shield) {
+      bot.activateItem(true);
+      shield = true;
+    }
+  }
+  async function eat(id) {
+    check(id);
+    const food = chooseFood(items(), bot.registry, bot.food, options.seedReserve);
+    if (!food) { notice('Low hunger: supply food or grow edible crops'); return; }
+    await bot.equip(food, 'hand');
+    check(id);
+    await bot.consume();
+    console.log('[Food] Ate ' + food.name);
+  }
+  async function sleepOnCommand(id) {
+  check(id);
+
+  if (dimensionName(bot.game?.dimension) !== 'overworld') {
+    bot.chat('I can only sleep in the Overworld.');
+    return;
+  }
+
+  const positions = bot.findBlocks({
+    matching: block => block.name.endsWith('_bed'),
+    maxDistance: 16,
+    count: 16
+  }).filter(p => inside(p));
+
+  if (!positions.length) {
+    bot.chat('No nearby bed found.');
+    return;
+  }
+
+  try {
+    const p = positions[0];
+
+    await travel(p, id, 2);
+    check(id);
+
+    const bed = bot.blockAt(p);
+
+    if (!bed || !bot.isABed(bed)) {
+      bot.chat('Bed unavailable.');
+      return;
+    }
+
+    await bot.sleep(bed);
+
+mode.lastBed = {
+  x: bed.position.x,
+  y: bed.position.y,
+  z: bed.position.z,
+  dimension: dimensionName(bot.game?.dimension)
+};
+
+console.log('[Bed] Saved last bed:', mode.lastBed);
+
+    idleReason = 'Sleeping';
+
+    bot.chat('Sleeping now.');
+    console.log('[Bed] Sleeping on command');
+
+  } catch (err) {
+    if (err.message === CANCEL) throw err;
+
+    bot.chat('Unable to sleep: ' + err.message);
+  }
+}
+  async function work(id) {
+    check(id);
+    if (!inside(bot.entity.position)) {
+      notice('Outside farm: returning to configured home');
+      // Only attempt a return from nearby, avoiding unbounded paths.
+      if (inArea(bot.entity.position, home, options.radius + 24, options.height + 8)) {
+        const target = bot.entity.position.offset(home.x - bot.entity.position.x, home.y - bot.entity.position.y, home.z - bot.entity.position.z);
+        await travel(target, id, 3, false, 20000);
+      } else notice('Too far from farm; move bot back to home');
+      return;
+    }
+    const desperate = bot.food <= 6 && !chooseFood(items(), bot.registry, bot.food, options.seedReserve);
+    if (desperate) {
+      const p = bot.findBlocks({
+        matching: b => mature(b) && ['carrots', 'potatoes', 'beetroots'].includes(b.name),
+        maxDistance: options.scanRadius, count: 16
+      }).filter(p => inside(p) && available(p))[0];
+      if (!p || bot.inventory.emptySlotCount() < 1) {
+        notice('Urgently needs food; provide food or reachable edible crops');
+        return;
+      }
+      try { if (!await harvest(p, id)) defer(p); }
+      catch (err) { if (err.message === CANCEL) throw err; defer(p); }
+      return;
+    }
+    await equipArmor(id);
+    if (bot.inventory.emptySlotCount() <= options.freeSlots && clock() >= nextStorage) {
+      await store(id); return;
+    }
+    for (let i = 0; i < options.batch; i++) {
+      check(id);
+      if (bot.food <= 6 || bot.inventory.emptySlotCount() <= 1 ||
+          (bot.food < 18 && chooseFood(items(), bot.registry, bot.food, options.seedReserve))) break;
+      const m = i === 0 ? repairCandidate() : null;
+      if (m) {
+        try {
+          await travel(m.position, id, 1);
+          if (!await plant(m.position, m.crop, id)) defer(m.position);
+        } catch (err) { if (err.message === CANCEL) throw err; defer(m.position); }
+        continue;
+      }
+      const p = bot.findBlocks({ matching: mature, maxDistance: options.scanRadius, count: 32 })
+        .filter(p => inside(p) && available(p))
+        .sort((a,b) => bot.entity.position.distanceTo(a)-bot.entity.position.distanceTo(b))[0];
+      if (!p) {
+  const hasSurplus = [...FARM_ITEMS].some(name =>
+    surplus(items(), name, options) > 0
+  );
+
+  if (hasSurplus && clock() >= nextStorage) {
+    console.log('[Farm] Waiting for crops. Organizing storage.');
+
+    await store(id);
+
+    return;
+  }
+
+  idleReason = hasSurplus
+    ? 'Waiting to retry storage'
+    : 'Waiting for mature crops';
+
+  return;
+}
+      try { if (!await harvest(p, id)) defer(p); }
+      catch (err) { if (err.message === CANCEL) throw err; defer(p); console.log('[Farm] Plot skipped: ' + err.message); }
+    }
+    check(id);
+    if (clock() >= nextStorage) await store(id);
+    idleReason = 'Waiting for mature crops';
+  }
+  async function goToAfkPosition(id) {
+  if (bot.isSleeping) {
+    await bot.wake();
+  }
+
+  if (!ready() || id !== generation || !mode.afk) {
+    throw new Error(CANCEL);
+  }
+
+  const p = mode.lastBed || config.afk.position;
+
+  const goal = new goals.GoalNear(
+  Math.floor(p.x),
+  Math.floor(p.y),
+  Math.floor(p.z),
+  1
+  );
+
+  bot.pathfinder.setMovements(move);
+
+  await bot.pathfinder.goto(goal);
+
+  if (!ready() || id !== generation || !mode.afk) {
+    throw new Error(CANCEL);
+  }
+
+  afkArrived = true;
+  nextCrouch = clock();
+
+  idleReason = 'AFK Mode';
+
+  console.log('[AFK] Standing at designated position.');
+}
+
+function afkTick() {
+  if (active) return;
+
+  if (!correctDimension()) {
+    idleReason = 'AFK: Wrong dimension';
+    return;
+  }
+
+  const p = mode.lastBed || config.afk.position;
+  const pos = bot.entity.position;
+
+  const distance = Math.hypot(
+    pos.x - (Math.floor(p.x) + 0.5),
+    pos.y - Math.floor(p.y),
+    pos.z - (Math.floor(p.z) + 0.5)
+  );
+
+  if (!afkArrived || distance > 2) {
+    if (clock() >= nextAfkTravel) {
+      nextAfkTravel = clock() + 10000;
+      run('AFK Navigation', goToAfkPosition);
+    }
+    return;
+  }
+
+  idleReason = 'AFK Mode';
+
+  if (crouchUntil && clock() >= crouchUntil) {
+    bot.setControlState('sneak', false);
+    crouchUntil = 0;
+  }
+
+  if (!crouchUntil && clock() >= nextCrouch) {
+    bot.setControlState('sneak', true);
+
+    crouchUntil = clock() +
+      config.afk['crouch-duration-ms'];
+
+    nextCrouch = clock() +
+      config.afk['crouch-interval-ms'];
+
+    console.log('[AFK] Periodic crouch.');
+  }
+}
+  function tick() {
+    if (!ready()) return;
+    if (active && clock() - active.started > 120000) {
+      console.log('[Farm] Task watchdog: disconnecting to reset a stuck operation');
+      interrupt();
+      alive = false;
+      bot.end();
+      return;
+    }
+    if (mode.afk) {
+  afkTick();
+  return;
+}
+    const enemies = eligibleThreats();
+    if (bot.isSleeping) {
+  if (!active && (bedRequest === 'wake' || enemies.length)) {
+    bedRequest = null;
+
+    run('Wake', async () => {
+      await bot.wake();
+
+      idleReason = 'Awake';
+      bot.chat('I am awake.');
+    });
+  }
+
+  return;
+}
+    if (enemies.length) {
+      if (active && active.name !== 'Defense' && active.id === generation) interrupt();
+      if (!active) run('Defense', id => defend(enemies.find(e => e.name === 'creeper') || enemies[0], id));
+      return;
+    }
+    lowerShield();
+    if (active) return;
+    // Never let farm movement interfere with eating or self-defense.
+    if (bedRequest === 'sleep') {
+  bedRequest = null;
+  run('Sleep', sleepOnCommand);
+  return;
+}
+    if (correctDimension() && config.defense['auto-eat'] && bot.food < 18 && clock() >= nextEat) {
+      nextEat = clock() + 2000;
+      if (chooseFood(items(), bot.registry, bot.food, options.seedReserve)) {
+        run('Food', eat); return;
+      }
+      if (bot.food <= 6) notice('Urgently needs food; searching for edible crops');
+    }
+    if (!correctDimension()) { notice('Wrong dimension; farming paused'); return; }
+    if (clock() >= nextFarm) {
+      nextFarm = clock() + options.scanInterval;
+      run('Farm', work);
+    }
+  }
+  const status = () => ({
+  connected: alive,
+  mode: mode.afk ? 'AFK' : 'Normal',
+  task: active?.name || idleReason,
+  health: bot.health,
+  hunger: bot.food,
+  harvested,
+  replanted: planted,
+  stored,
+  pendingPlots: plotMemory.size
+});
+  function onChat(username, text) {
+  if (username === bot.username || !ready()) return;
+
+  const match = text.trim().match(
+    /^baby\s+(afk|resume|status|sleep|wake|wake up|help|controls|commands)[!?]?$/i
+  );
+
+  if (!match) return;
+
+  const command = match[1].toLowerCase();
+    if (command === 'afk') {
+  if (mode.afk) {
+    bot.chat('AFK mode is already enabled.');
+    return;
+  }
+
+  mode.afk = true;
+  bedRequest = null;
+
+  afkArrived = false;
+  nextAfkTravel = 0;
+  nextCrouch = 0;
+  crouchUntil = 0;
+
+  interrupt();
+
+  idleReason = 'Entering AFK Mode';
+
+  bot.chat('AFK mode enabled. Returning to my bed.');
+
+  console.log('[AFK] Mode enabled.');
+  return;
+}
+
+if (command === 'resume') {
+  if (!mode.afk) {
+    bot.chat('Normal mode is already enabled.');
+    return;
+  }
+
+  mode.afk = false;
+  afkArrived = false;
+  crouchUntil = 0;
+
+  interrupt();
+
+  nextFarm = clock();
+  idleReason = 'Normal Mode';
+
+  bot.chat('Normal mode restored.');
+
+  console.log('[AFK] Mode disabled.');
+  return;
+}
+
+if (
+  mode.afk &&
+  !['status', 'help', 'controls', 'commands'].includes(command)
+) {
+  bot.chat('AFK mode active. Use baby resume first.');
+  return;
+}
+
+  if (command === 'sleep') {
+    if (bot.isSleeping) {
+      bot.chat('I am already sleeping.');
+      return;
+    }
+
+    bedRequest = 'sleep';
+    bot.chat('I will sleep after my current task.');
+    return;
+  }
+
+  if (command === 'wake' || command === 'wake up') {
+    bedRequest = bot.isSleeping ? 'wake' : null;
+
+    if (!bot.isSleeping) {
+      bot.chat('I am already awake.');
+    }
+
+    return;
+  }
+
+  if (
+    command === 'help' ||
+    command === 'controls' ||
+    command === 'commands'
+  ) {
+    bot.chat(
+      'Commands: baby afk, baby resume, baby sleep, baby wake up, baby status, baby help'
+    );
+    return;
+  }
+
+  if (command === 'status') {
+    if (clock() - lastStatus < 5000) return;
+
+    lastStatus = clock();
+
+    const s = status();
+
+    bot.chat(
+      (mode.afk ? 'AFK Mode | ' : 'Normal Mode | ') +
+      (bot.isSleeping ? 'Sleeping' : s.task) +
+      ' | HP ' + s.health + '/20' +
+      ' | Food ' + s.hunger + '/20' +
+      ' | Harvested ' + harvested +
+      ' | Replanted ' + planted +
+      ' | Stored ' + stored
+    );
+  }
+}
+  function onDeath() { interrupt(); idleReason = 'Waiting for respawn'; }
+  function close() {
+    alive = false;
+    clearInterval(ticker);
+    ticker = null;
+    interrupt();
+    bot.removeListener('chat', onChat);
+    bot.removeListener('death', onDeath);
+  }
+  function start() {
+    bot.on('chat', onChat);
+    bot.on('death', onDeath);
+    nextFarm = clock() + CHUNK_READY_DELAY;
+    ticker = setInterval(tick, 500);
+    console.log('[Farm] Dedicated farming and self-defense ready');
+  }
+  return { start, close, status, tick, get active() { return active; } };
+}
+
+function main() {
+  const mineflayer = require('mineflayer');
+  const pf = require('mineflayer-pathfinder');
+  const mode = {
+  afk: false,
+  lastBed: null
+};
+  let periodicReconnectTimer = null;
+  let bot = null, session = null, reconnectTimer = null, spawnTimer = null, attempts = 0, stopping = false;
+  const server = http.createServer((req,res) => {
+    if (req.url === '/ping') { res.end('pong'); return; }
+    if (req.url === '/' || req.url === '/health') {
+      res.setHeader('Content-Type','application/json');
+      res.end(JSON.stringify({ name: config.name, ...(session?.status() || { connected: false }),
+        heapMB: Math.round(process.memoryUsage().heapUsed / 1048576) }));
+      return;
+    }
+    res.statusCode = 404;
+    res.end('Not found');
+  });
+  server.listen(Number(process.env.PORT) || 5000, '0.0.0.0');
+  const hostUrl = process.env.RENDER_EXTERNAL_URL;
+
+let keepAliveTimer = null;
+
+if (hostUrl) {
+  keepAliveTimer = setInterval(async () => {
+    try {
+      const response = await fetch(hostUrl + '/ping', {
+        signal: AbortSignal.timeout(10000)
+      });
+
+      await response.text();
+
+      console.log('[KeepAlive] Ping status:', response.status);
+    } catch (err) {
+      console.log('[KeepAlive] Ping failed:', err.message);
+    }
+  }, 10 * 60 * 1000);
+
+  console.log('[KeepAlive] Enabled: every 10 minutes');
+}
+  function schedule(reason) {
+    if (stopping || !config.reconnect.enabled || reconnectTimer) return;
+    const min = bounded(config.reconnect['min-delay-ms'],5000,2000,60000);
+    const max = Math.max(min,bounded(config.reconnect['max-delay-ms'],120000,5000,300000));
+    const delay = Math.min(max, min * 2 ** Math.min(attempts++, 8));
+    const wait = /throttl|too fast/i.test(reason || '') ? Math.max(delay,60000) : delay;
+    console.log('[Bot] Retry in ' + Math.round(wait/1000) + 's');
+    reconnectTimer = setTimeout(() => { reconnectTimer = null; connect(); }, wait);
+  }
+  function connect() {
+    if (stopping || bot) return;
+    let instance;
+    try {
+      instance = mineflayer.createBot({
+        host: config.server.ip,
+        port: config.server.port,
+        version: config.server.version,
+        username: process.env.BOT_USERNAME || config['bot-account'].username,
+        auth: config['bot-account'].type
+      });
+      bot = instance;
+      instance.loadPlugin(pf.pathfinder);
+    } catch (err) {
+      bot = null;
+      console.log('[Bot] Connection setup failed: ' + err.message);
+      try { instance?.end(); } catch {}
+      schedule(err.message); return;
+    }
+    let reason = '';
+    instance.on('error', err => { reason = err.message; console.log('[Bot] ' + reason); });
+    instance.on('kicked', why => { reason = typeof why === 'string' ? why : JSON.stringify(why); console.log('[Bot] Kicked: ' + reason); });
+    instance.once('end', why => {
+      if (bot !== instance) return;
+      clearTimeout(periodicReconnectTimer);
+      periodicReconnectTimer = null;
+      clearTimeout(spawnTimer);
+      session?.close(); session = null; bot = null;
+      console.log('[Bot] Disconnected: ' + (reason || why || 'unknown'));
+      schedule(reason || String(why || ''));
+    });
+    instance.once('spawn', () => {
+      if (bot !== instance || stopping) return;
+      clearTimeout(spawnTimer);
+      attempts = 0;
+      clearTimeout(periodicReconnectTimer);
+
+if (config.reconnect['periodic-enabled']) {
+  periodicReconnectTimer = setTimeout(() => {
+    if (bot !== instance || stopping) return;
+
+    console.log('[Bot] Scheduled 10-minute reconnect.');
+
+    session?.close();
+    session = null;
+
+    instance.end();
+
+  }, config.reconnect['periodic-interval-ms']);
+}
+      try { session = makeSession(instance, pf, Date.now, mode); session.start(); }
+      catch (err) { console.log('[Bot] Setup failed: ' + err.message); instance.end(); }
+    });
+    spawnTimer = setTimeout(() => { if (bot === instance && !session) instance.end(); }, 90000);
+  }
+  function shutdown() {
+    clearTimeout(periodicReconnectTimer);
+    clearInterval(keepAliveTimer);
+    stopping = true;
+    clearTimeout(reconnectTimer); clearTimeout(spawnTimer);
+    session?.close();
+    try { bot?.end(); } catch {}
+    server.close();
+  }
+  process.once('SIGTERM', shutdown);
+  process.once('SIGINT', shutdown);
+  connect();
+}
+if (require.main === module) main();
+module.exports = { makeSession };

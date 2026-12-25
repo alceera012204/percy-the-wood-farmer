@@ -1,0 +1,55 @@
+{
+  "name": "mingmingputi",
+  "bot-account": {
+    "username": "mingmingputi",
+    "type": "offline"
+  },
+  "server": {
+    "ip": "alceera.aternos.me",
+    "port": 58473,
+    "version": "1.21.4"
+  },
+  "home": {
+    "x": 853,
+    "y": 62,
+    "z": 1237,
+    "dimension": "overworld"
+  },
+  "farm": {
+    "radius": 32,
+    "vertical-range": 12,
+    "scan-radius": 16,
+    "scan-interval-ms": 4000,
+    "batch-size": 16,
+    "repair-empty-plots": true,
+    "storage-radius": 32,
+    "storage-chests": [],
+    "use-nearby-chests": true,
+    "seed-reserve": 16,
+    "food-reserve": 24,
+    "minimum-free-slots": 4
+  },
+  "defense": {
+    "enabled": true,
+    "range": 8,
+    "attack-range": 3.2,
+    "retreat-health": 8,
+    "auto-eat": true
+  },
+  "afk": {
+  "position": {
+    "x": 853,
+    "y": 62,
+    "z": 1237
+  },
+  "crouch-interval-ms": 30000,
+  "crouch-duration-ms": 1000
+},
+"reconnect": {
+  "enabled": true,
+  "min-delay-ms": 5000,
+  "max-delay-ms": 120000,
+  "periodic-enabled": true,
+  "periodic-interval-ms": 600000
+}
+}

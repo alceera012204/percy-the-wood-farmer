@@ -1,0 +1,15 @@
+{
+  "name": "mingmingputi-farm-bot",
+  "version": "3.0.0",
+  "private": true,
+  "description": "Dedicated Minecraft crop farmer",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js",
+    "test": "node --check index.js && node --test farm.test.js"
+  },
+  "dependencies": {
+    "mineflayer": "4.39.1",
+    "mineflayer-pathfinder": "2.4.5"
+  }
+}
