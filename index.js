@@ -603,7 +603,7 @@ function afkTick() {
       if (chooseFood(items(), bot.registry, bot.food, options.seedReserve)) {
         run('Food', eat); return;
       }
-      if (bot.food <= 6) notice('Urgently needs food; searching for edible crops');
+      if (bot.food <= 6) notice('Urgently needs food; checking storage');
     }
     if (!correctDimension()) { notice('Wrong dimension; farming paused'); return; }
     if (clock() >= nextFarm) {
