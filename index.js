@@ -713,6 +713,14 @@ check(id);
 
   console.log('[Leaves] Cleared ' + cleared + ' leaves');
 
+if (placedScaffolds.size > 0) {
+  const cleaned = await cleanupScaffolds(id);
+
+  check(id);
+
+  if (!cleaned) return;
+}
+
   await collectDrops(bot.entity.position.clone(), id);
 }
   async function replantTree(tree, id) {
