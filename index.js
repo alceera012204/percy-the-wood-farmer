@@ -1038,9 +1038,7 @@ function makeSession(
 
     if (placedScaffolds.size > 0) {
       const cleaned = await cleanupScaffolds(id);
-
       check(id);
-
       if (!cleaned) {
         idleReason = 'Scaffold cleanup pending';
         return batchCount > 0;
@@ -1048,7 +1046,19 @@ function makeSession(
     }
 
     if (currentTree.logs.length === 0) {
-      const finishedTree = currentTree;
+      const remainingLogs = currentTree.originalLogs.filter(p => {
+        const block = bot.blockAt(p);
+        return !block || block.name === currentTree.name;
+      });
+      if (remainingLogs.length > 0) {
+       currentTree.logs = remainingLogs.map(p => p.clone());
+      console.log(
+        '[Tree] Unfinished tree: ' +
+        remainingLogs.length + ' logs remaining'
+      );
+      return batchCount > 0;
+    }
+    const finishedTree = currentTree;
 
       const fullyHarvested = finishedTree.originalLogs.every(p =>
         bot.blockAt(p) &&
@@ -1057,29 +1067,20 @@ function makeSession(
 
       if (fullyHarvested) {
         console.log('[Tree] Clearing remaining leaves');
-
         await clearTreeLeaves(finishedTree, id);
-
         check(id);
-
         console.log('[Tree] Collecting remaining dropped items');
-
         await collectDrops(bot.entity.position.clone(), id);
-
         check(id);
-
         if (bot.food >= 18) {
           await replantTree(finishedTree, id);
-
           check(id);
         }
       }
 
       console.log('[Tree] Finished tree harvesting attempt');
-
       currentTree = null;
     }
-
     return batchCount > 0;
   }
 
