@@ -597,7 +597,7 @@ check(id);
 
   console.log('[Tree] Harvested ' + logName);
 
-  await WAIT(200);
+  await WAIT(500);
 
   try {
     if (placedScaffolds.size === 0) {
