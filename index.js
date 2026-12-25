@@ -7,8 +7,14 @@ const {
   rememberChest,
   getRememberedItem
 } = require('./chest-memory');
-const { CROPS, FARM_ITEMS, HOSTILES, dimensionName, keyOf, isAir, mature, inArea,
-  total, surplus, chooseFood, bestWeapon, matchingChest, materialRank } = R;
+const {
+  CROPS, FARM_ITEMS, HOSTILES,
+  TREE_TYPES, TREE_LOGS, TREE_GROUND,
+  isTreeLog, isNaturalLeaf, isTreeGround,
+  dimensionName, keyOf, isAir, mature, inArea,
+  total, surplus, chooseFood, bestWeapon,
+  bestAxe, matchingChest, materialRank
+} = R;
 
 const bounded = (value, fallback, min, max) => Number.isFinite(Number(value))
   ? Math.max(min, Math.min(max, Math.floor(Number(value)))) : fallback;
