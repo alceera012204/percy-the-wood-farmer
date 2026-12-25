@@ -1601,8 +1601,9 @@ const harvestedLogs = await harvestTree(id);
 
 check(id);
 
-if (!harvestedLogs && clock() >= nextStorage) {
-  await store(id);
+if (!harvestedLogs) {
+  idleReason = 'Searching for suitable trees';
+  console.log('[Trees] No harvest completed. Retrying.');
 }
 }
   async function goToAfkPosition(id) {
