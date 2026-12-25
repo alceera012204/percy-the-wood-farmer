@@ -13,9 +13,10 @@ const { CROPS, FARM_ITEMS, HOSTILES, dimensionName, keyOf, isAir, mature, inArea
 const bounded = (value, fallback, min, max) => Number.isFinite(Number(value))
   ? Math.max(min, Math.min(max, Math.floor(Number(value)))) : fallback;
 const options = {
-  radius: bounded(config.farm.radius, 32, 4, 64),
-  height: bounded(config.farm['vertical-range'], 12, 2, 32),
-  scanRadius: bounded(config.farm['scan-radius'], 16, 4, 24),
+  radius: bounded(config.farm.radius, 128, 4, 256),
+  height: bounded(config.farm['vertical-range'], 48, 2, 64),
+  scanRadius: bounded(config.farm['scan-radius'], 64, 4, 128),
+  protectHomeRadius: bounded(config.farm['protect-home-radius'], 24, 8, 64),
   scanInterval: bounded(config.farm['scan-interval-ms'], 8000, 4000, 60000),
   batch: bounded(config.farm['batch-size'], 32, 1, 32),
   storageRadius: bounded(config.farm['storage-radius'], 32, 4, 64),
