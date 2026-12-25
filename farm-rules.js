@@ -55,7 +55,6 @@ const materialRank = { golden: 1, wooden: 2, stone: 3, iron: 4, diamond: 5, neth
 const dimensionName = d => String(d || '').replace(/^minecraft:/, '');
 const keyOf = p => [p.x, p.y, p.z].join(',');
 const isAir = b => ['air', 'cave_air', 'void_air'].includes(b?.name);
-const mature = b => !!CROPS[b?.name] && Number(b.getProperties?.()?.age) >= CROPS[b.name].age;
 const isTreeLog = b => TREE_LOGS.has(b?.name);
 
 const isNaturalLeaf = (b, logName) =>
@@ -69,10 +68,8 @@ const inArea = (p, home, radius, height) => !!p &&
   Math.abs(p.y - home.y) <= height;
 const total = (items, name) => items.filter(i => i.name === name).reduce((s, i) => s + i.count, 0);
 const reserve = (name, cfg) => {
-  if (!FARM_ITEMS.has(name)) return Infinity;
-  if (['carrot', 'potato', 'beetroot'].includes(name)) return Math.max(cfg.seedReserve, cfg.foodReserve);
-  if (Object.values(CROPS).some(r => r.seed === name)) return cfg.seedReserve;
-  return name === 'wheat' ? 9 : 0;
+  if (TREE_LOGS.has(name)) return 0;
+  return Infinity;
 };
 const surplus = (items, name, cfg) => Math.max(0, total(items, name) - reserve(name, cfg));
 function chooseFood(items, registry, hunger, seedReserve) {
