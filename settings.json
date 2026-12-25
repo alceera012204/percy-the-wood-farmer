@@ -30,7 +30,7 @@
   },
   "defense": {
     "enabled": true,
-    "range": 8,
+    "range": 4,
     "attack-range": 3.2,
     "retreat-health": 8,
     "auto-eat": true
