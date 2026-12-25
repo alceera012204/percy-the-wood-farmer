@@ -162,7 +162,11 @@ function makeSession(
       const drop = Object.values(bot.entities || {}).filter(e => {
         if (e?.name !== 'item' || !e.position || !inside(e.position) ||
             e.position.distanceTo(p) > 3 || !within(e.position, 4)) return false;
-        try { return FARM_ITEMS.has(e.getDroppedItem()?.name); } catch { return false; }
+        try {
+  return TREE_LOGS.has(e.getDroppedItem()?.name);
+} catch {
+  return false;
+}
       }).sort((a,b) => bot.entity.position.distanceTo(a.position) - bot.entity.position.distanceTo(b.position))[0];
       if (!drop) break;
       if (!within(drop.position, 0.9)) await travel(drop.position, id, 0, false, 4000);
