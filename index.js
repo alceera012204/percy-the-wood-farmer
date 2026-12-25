@@ -156,7 +156,7 @@ function makeSession(
     }
   }
   async function collectDrops(p, id) {
-    // At most two short collection movements, and only crop drops near this plot.
+    // Collect dropped logs near the harvested tree.
     for (let j = 0; j < 2; j++) {
       check(id);
       const drop = Object.values(bot.entities || {}).filter(e => {
