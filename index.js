@@ -755,6 +755,11 @@ if (currentTree.logs.length === 0) {
     const keys = new Set(explicit.map(keyOf));
     if (!explicit.length && !config.farm['use-nearby-chests']) return [];
     const positions = bot.findBlocks({
+      point: bot.entity.position.offset(
+  home.x - bot.entity.position.x,
+  home.y - bot.entity.position.y,
+  home.z - bot.entity.position.z
+),
       matching: b => ['chest','trapped_chest'].includes(b.name) &&
         b.getProperties?.()?.type !== 'right',
       maxDistance: options.storageRadius, count: 64
