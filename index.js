@@ -209,6 +209,89 @@ function makeSession(
 
   return null;
 }
+  async function scaffoldUp(id) {
+  check(id);
+
+  if (!scaffoldOptions.enabled) return false;
+  if (!bot.entity.onGround) return false;
+  if (placedScaffolds.size >= scaffoldOptions.maxHeight) {
+    return false;
+  }
+
+  const material = getScaffoldItem();
+
+  if (!material) {
+    idleReason = 'No scaffolding materials available';
+    return false;
+  }
+
+  const feet = bot.entity.position.floored();
+  const below = bot.blockAt(feet.offset(0, -1, 0));
+  const target = bot.blockAt(feet);
+  const head = bot.blockAt(feet.offset(0, 1, 0));
+  const above = bot.blockAt(feet.offset(0, 2, 0));
+
+  if (!treeInside(feet)) return false;
+
+  if (!below || below.boundingBox !== 'block') {
+    return false;
+  }
+
+  if (!target || !head || !above ||
+      !isAir(target) || !isAir(head) || !isAir(above)) {
+    return false;
+  }
+
+  await bot.equip(material, 'hand');
+
+  check(id);
+
+  try {
+    bot.setControlState('jump', true);
+
+    for (let attempt = 0; attempt < 20; attempt++) {
+      await WAIT(50);
+
+      check(id);
+
+      if (bot.entity.position.y >= feet.y + 1.05) {
+        break;
+      }
+    }
+
+    if (bot.entity.position.y < feet.y + 1.05) {
+      return false;
+    }
+
+    if (!isAir(bot.blockAt(feet))) return false;
+
+    await bot.placeBlock(
+      below,
+      feet.offset(0, 1, 0).minus(feet)
+    );
+
+    const placed = bot.blockAt(feet);
+
+    if (placed?.name !== material.name) {
+      return false;
+    }
+
+    placedScaffolds.set(keyOf(feet), {
+      position: feet.clone(),
+      name: material.name
+    });
+
+    console.log(
+      '[Scaffold] Placed ' + material.name +
+      ' at ' + keyOf(feet)
+    );
+
+    return true;
+
+  } finally {
+    bot.setControlState('jump', false);
+  }
+}
   async function approachLog(p, id) {
   check(id);
 
