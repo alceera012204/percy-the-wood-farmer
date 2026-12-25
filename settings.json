@@ -18,7 +18,7 @@
   "farm": {
     "radius": 256,
     "vertical-range": 48,
-    "scan-radius": 64,
+    "scan-radius": 96,
     "scan-interval-ms": 1000,
     "batch-size": 64,
     "storage-radius": 32,
