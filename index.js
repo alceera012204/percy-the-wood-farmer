@@ -732,15 +732,6 @@ function makeSession(
     console.log('[Tree] Harvested ' + logName);
 
     await WAIT(500);
-
-    try {
-      if (placedScaffolds.size === 0) {
-        await collectDrops(p, id);
-      }
-    } catch (err) {
-      if (err.message === CANCEL) throw err;
-    }
-
     return true;
   }
   async function clearTreeLeaves(tree, id) {
