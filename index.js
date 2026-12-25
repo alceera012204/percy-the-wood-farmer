@@ -1485,6 +1485,46 @@ console.log('[Bed] Saved last bed:', mode.lastBed);
     bot.chat('Unable to sleep: ' + err.message);
   }
 }
+async function organize(id) {
+  check(id);
+
+  if (placedScaffolds.size > 0) {
+    const cleaned = await cleanupScaffolds(id);
+
+    check(id);
+
+    if (!cleaned) return;
+  }
+
+  idleReason = 'Returning home to organize';
+
+  const target = bot.entity.position.offset(
+    home.x - bot.entity.position.x,
+    home.y - bot.entity.position.y,
+    home.z - bot.entity.position.z
+  );
+
+  if (!storageInside(bot.entity.position)) {
+    await travel(target, id, 3, false, 20000);
+
+    check(id);
+  }
+
+  const hasItems = [...FARM_ITEMS].some(name =>
+    surplus(items(), name, options) > 0
+  );
+
+  if (!hasItems) {
+    idleReason = 'Organization complete';
+    return;
+  }
+
+  if (clock() >= nextStorage) {
+    await store(id);
+
+    check(id);
+  }
+}
 async function work(id) {
   check(id);
 
