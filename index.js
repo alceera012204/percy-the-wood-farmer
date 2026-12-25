@@ -237,9 +237,11 @@ function makeSession(
 
   if (block?.name !== logName) return false;
 
-  await travel(p, id, 2);
+  if (!(await approachLog(p, id))) {
+  return false;
+}
 
-  check(id);
+check(id);
 
   const axe = bestAxe(items());
 
