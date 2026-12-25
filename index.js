@@ -171,7 +171,10 @@ function makeSession(
         if (e?.name !== 'item' || !e.position || !inside(e.position) ||
             e.position.distanceTo(p) > 3 || !within(e.position, 4)) return false;
         try {
-  return TREE_LOGS.has(e.getDroppedItem()?.name);
+  const name = e.getDroppedItem()?.name;
+
+  return TREE_LOGS.has(name) ||
+       SCAFFOLD_BLOCKS.includes(name);
 } catch {
   return false;
 }
