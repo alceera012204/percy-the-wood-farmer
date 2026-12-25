@@ -315,11 +315,24 @@ check(id);
       break;
     }
 
-    currentTree.logs.sort((a, b) =>
-      bot.entity.position.distanceTo(a) -
-      bot.entity.position.distanceTo(b)
-    );
+    currentTree.logs.sort((a, b) => {
+  const blockA = bot.blockAt(a);
+  const blockB = bot.blockAt(b);
 
+  const reachableA = blockA && bot.canDigBlock(blockA);
+  const reachableB = blockB && bot.canDigBlock(blockB);
+
+  if (reachableA !== reachableB) {
+    return reachableA ? -1 : 1;
+  }
+
+  if (reachableA && reachableB) {
+    return b.y - a.y;
+  }
+
+  return bot.entity.position.distanceTo(a) -
+         bot.entity.position.distanceTo(b);
+});
     const p = currentTree.logs[0];
 
     if (!treeInside(p) ||
