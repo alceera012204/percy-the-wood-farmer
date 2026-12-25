@@ -542,7 +542,9 @@ check(id);
   await WAIT(500);
 
   try {
-    await collectDrops(p, id);
+    if (placedScaffolds.size === 0) {
+  await collectDrops(p, id);
+}
   } catch (err) {
     if (err.message === CANCEL) throw err;
   }
