@@ -1486,7 +1486,7 @@ if (
     command === 'commands'
   ) {
     bot.chat(
-      'Commands: baby afk, baby resume, baby sleep, baby wake up, baby status, baby help'
+      'Commands: percy afk, percy resume, percy sleep, percy wake up, percy status, percy help'
     );
     return;
   }
