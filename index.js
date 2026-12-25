@@ -167,6 +167,66 @@ function makeSession(
       if (bot.pathfinder.goal === goal) bot.pathfinder.setGoal(null);
     }
   }
+  async function clearDropObstruction(drop, id) {
+  check(id);
+
+  if (!currentTree?.originalLogs?.length) return false;
+
+  const target = drop.position.floored();
+
+  for (let y = -1; y <= 1; y++) {
+    check(id);
+
+    const p = target.offset(0, y, 0);
+
+    if (!treeInside(p)) continue;
+
+    const block = bot.blockAt(p);
+
+    if (!block || !bot.canDigBlock(block)) continue;
+
+    const isOwnedLog =
+      block.name === currentTree.name &&
+      currentTree.originalLogs.some(log =>
+        keyOf(log) === keyOf(p)
+      );
+
+    const isOwnedLeaf =
+      isNaturalLeaf(block, currentTree.name) &&
+      Number(block.getProperties?.()?.distance) === 7 &&
+      currentTree.originalLogs.some(log =>
+        log.distanceTo(p) <= 4
+      );
+
+    if (!isOwnedLog && !isOwnedLeaf) continue;
+
+    if (isOwnedLeaf) {
+      if (bot.heldItem) {
+        await bot.unequip('hand');
+      }
+
+      if (bot.heldItem) continue;
+    } else {
+      const axe = bestAxe(items());
+
+      if (axe) await bot.equip(axe, 'hand');
+    }
+
+    check(id);
+
+    await bot.dig(block, true);
+
+    check(id);
+
+    console.log('[Collection] Cleared ' + block.name);
+
+    await WAIT(200);
+
+    return true;
+  }
+
+  return false;
+}
   async function collectDrops(p, id) {
     const attempted = new Set();
 
