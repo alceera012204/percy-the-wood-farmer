@@ -14,7 +14,18 @@ const TREE_TYPES = Object.freeze({
 });
 
 const TREE_LOGS = new Set(Object.keys(TREE_TYPES));
-const FARM_ITEMS = new Set(TREE_LOGS);
+const FARM_ITEMS = new Set([
+  ...TREE_LOGS,
+  'oak_sapling',
+  'spruce_sapling',
+  'birch_sapling',
+  'jungle_sapling',
+  'acacia_sapling',
+  'dark_oak_sapling',
+  'cherry_sapling',
+  'pale_oak_sapling',
+  'mangrove_propagule'
+]);
 const SCAFFOLD_BLOCKS = Object.freeze([
   'dirt',
   'cobblestone',
