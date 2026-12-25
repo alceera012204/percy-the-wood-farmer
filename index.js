@@ -1818,11 +1818,6 @@ if (
   return;
 }
 if (command === 'organize' || command === 'trees') {
-  if (mode.workMode === command) {
-    bot.chat(command + ' mode is already active.');
-    return;
-  }
-
   mode.workMode = command;
 
   nextFarm = clock();
