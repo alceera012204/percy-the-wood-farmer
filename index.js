@@ -200,6 +200,15 @@ function makeSession(
 
   return null;
 }
+  function getScaffoldItem() {
+  for (const name of SCAFFOLD_BLOCKS) {
+    const item = items().find(i => i.name === name);
+
+    if (item) return item;
+  }
+
+  return null;
+}
   async function approachLog(p, id) {
   check(id);
 
