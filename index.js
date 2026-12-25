@@ -1889,7 +1889,11 @@ if (command === 'organize' || command === 'trees') {
     const s = status();
 
     bot.chat(
-      (mode.afk ? 'AFK Mode | ' : 'Normal Mode | ') +
+      (mode.afk
+  ? 'AFK Mode | '
+  : mode.workMode === 'organize'
+    ? 'Organization Mode | '
+    : 'Tree Farming Mode | ') +
       (bot.isSleeping ? 'Sleeping' : s.task) +
        ' | HP ' + s.health + '/20' +
       ' | Hunger ' + s.hunger + '/20'
