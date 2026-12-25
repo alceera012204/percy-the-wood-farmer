@@ -24,7 +24,9 @@ const FARM_ITEMS = new Set([
   'dark_oak_sapling',
   'cherry_sapling',
   'pale_oak_sapling',
-  'mangrove_propagule'
+  'mangrove_propagule',
+  'apple',
+  'stick'
 ]);
 const SCAFFOLD_BLOCKS = Object.freeze([
   'dirt',
