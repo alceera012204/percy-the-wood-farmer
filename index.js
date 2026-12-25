@@ -255,7 +255,7 @@ function makeSession(
           try {
             const name = e.getDroppedItem()?.name;
 
-            return FARM_ITEMS.has(name) ||
+            return FARM_ITEMS.has(name);
           } catch {
             return false;
           }
