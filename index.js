@@ -206,7 +206,7 @@ function makeSession(
     attempted.add(drop.id);
 
     try {
-      await travel(drop.position, id, 0, false, 6000);
+      await travel(drop.position, id, 0, false, 4000);
 
       check(id);
 
