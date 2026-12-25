@@ -189,7 +189,7 @@ function makeSession(
         try {
           const name = e.getDroppedItem()?.name;
 
-          return TREE_LOGS.has(name) ||
+          return FARM_ITEMS.has(name) ||
                  SCAFFOLD_BLOCKS.includes(name);
         } catch {
           return false;
