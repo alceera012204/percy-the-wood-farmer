@@ -712,11 +712,21 @@ async function work(id) {
 
   await equipArmor(id);
 
+if (bot.inventory.emptySlotCount() <= options.freeSlots) {
   if (clock() >= nextStorage) {
     await store(id);
   }
 
-  idleReason = 'Waiting for tree harvesting';
+  return;
+}
+
+const harvestedLogs = await harvestTree(id);
+
+check(id);
+
+if (!harvestedLogs && clock() >= nextStorage) {
+  await store(id);
+}
 }
   async function goToAfkPosition(id) {
   if (bot.isSleeping) {
