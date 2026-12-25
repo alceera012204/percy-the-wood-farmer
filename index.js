@@ -334,6 +334,53 @@ function makeSession(
 
   return false;
 }
+  async function descendScaffold(id) {
+  check(id);
+
+  while (placedScaffolds.size > 0) {
+    check(id);
+
+    const feet = bot.entity.position.floored();
+    const below = feet.offset(0, -1, 0);
+    const key = keyOf(below);
+
+    const record = placedScaffolds.get(key);
+
+    if (!record) break;
+
+    const block = bot.blockAt(below);
+    const landing = bot.blockAt(below.offset(0, -1, 0));
+
+    if (!block || block.name !== record.name) {
+      placedScaffolds.delete(key);
+      break;
+    }
+
+    if (!landing || landing.boundingBox !== 'block') {
+      idleReason = 'Scaffold descent blocked';
+      return false;
+    }
+
+    if (!bot.entity.onGround) return false;
+    if (!bot.canDigBlock(block)) return false;
+
+    await bot.dig(block, true);
+
+    if (!isAir(bot.blockAt(below))) {
+      return false;
+    }
+
+    placedScaffolds.delete(key);
+
+    console.log('[Scaffold] Removed ' + key);
+
+    await WAIT(700);
+
+    check(id);
+  }
+
+  return placedScaffolds.size === 0;
+}
   async function approachLog(p, id) {
   check(id);
 
