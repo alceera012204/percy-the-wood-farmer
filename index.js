@@ -1023,18 +1023,17 @@ function makeSession(
       try {
         if (await harvestLog(p, currentTree.name, id)) {
           batchCount++;
+          currentTree.logs.shift();
         } else {
-          defer(p);
+          console.log('[Tree] Unfinished log. Will retry.');
+          break;
         }
       } catch (err) {
         if (err.message === CANCEL) throw err;
 
-        defer(p);
-
-        console.log('[Tree] Log skipped: ' + err.message);
+        console.log('[Tree] Harvest retry: ' + err.message);
+        break;
       }
-
-      currentTree.logs.shift();
     }
 
     if (placedScaffolds.size > 0) {
