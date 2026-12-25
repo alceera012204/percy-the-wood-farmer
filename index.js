@@ -476,8 +476,21 @@ function makeSession(
     check(id);
 
   if (scaffoldOptions.enabled && getScaffoldItem()) {
-    return await climbForLog(p, id);
+  const base = currentTree?.logs
+    .slice()
+    .sort((a, b) => a.y - b.y)[0];
+
+  if (base) {
+    try {
+      await travel(base, id, 2, false, 10000);
+      check(id);
+    } catch (err) {
+      if (err.message === CANCEL) throw err;
+    }
   }
+
+  return await climbForLog(p, id);
+}
 
   return false;
 }
