@@ -256,7 +256,6 @@ function makeSession(
             const name = e.getDroppedItem()?.name;
 
             return FARM_ITEMS.has(name) ||
-              SCAFFOLD_BLOCKS.includes(name);
           } catch {
             return false;
           }
