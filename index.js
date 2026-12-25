@@ -78,6 +78,10 @@ function makeSession(
   };
   const correctDimension = () => dimensionName(bot.game?.dimension) === dimensionName(home.dimension);
   const inside = p => correctDimension() && inArea(p, home, options.radius, options.height);
+  const treeInside = p =>
+  inside(p) &&
+  Math.hypot(p.x - home.x, p.z - home.z) >
+    options.protectHomeRadius;
   const storageInside = p => correctDimension() && inArea(p, home, options.storageRadius, options.height);
   const ready = () => alive && bot.entity?.position && bot.health > 0;
   const items = () => bot.inventory.items();
