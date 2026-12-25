@@ -1250,6 +1250,18 @@ if (bot.inventory.emptySlotCount() <= options.freeSlots) {
   return;
 }
 
+await collectDrops(bot.entity.position.clone(), id);
+
+check(id);
+
+if (bot.inventory.emptySlotCount() <= options.freeSlots) {
+  if (clock() >= nextStorage) {
+    await store(id);
+  }
+
+  return;
+}
+
 const harvestedLogs = await harvestTree(id);
 
 check(id);
