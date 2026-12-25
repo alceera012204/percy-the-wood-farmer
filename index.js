@@ -542,22 +542,7 @@ function makeSession(
       if (!bot.entity.onGround) return false;
       if (!bot.canDigBlock(block)) return false;
 
-      const shovel = items().find(
-        i => i.name.endsWith('_shovel')
-      );
-
-      const pickaxe = items().find(
-        i => i.name.endsWith('_pickaxe')
-      );
-
-      const tool = ['dirt', 'coarse_dirt'].includes(block.name)
-        ? shovel
-        : pickaxe;
-
-      if (tool) {
-        await bot.equip(tool, 'hand');
-        check(id);
-      }
+      await equipScaffoldTool(block, id);
       await bot.dig(block, true);
 
       if (!isAir(bot.blockAt(below))) {
@@ -614,8 +599,9 @@ function makeSession(
       const below = bot.entity.position
         .floored().offset(0, -1, 0);
 
-      if (keyOf(below) === key) continue;
+       if (keyOf(below) === key) continue;
 
+      await equipScaffoldTool(block, id);
       await bot.dig(block, true);
 
       if (isAir(bot.blockAt(p))) {
