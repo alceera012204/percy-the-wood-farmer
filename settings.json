@@ -21,11 +21,9 @@
     "scan-radius": 64,
     "scan-interval-ms": 4000,
     "batch-size": 32,
-    "repair-empty-plots": false,
     "storage-radius": 32,
     "storage-chests": [],
     "use-nearby-chests": true,
-    "seed-reserve": 0,
     "food-reserve": 24,
     "minimum-free-slots": 4,
     "protect-home-radius": 24
