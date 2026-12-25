@@ -654,8 +654,28 @@ check(id);
 
     try {
       if (!bot.canDigBlock(block)) {
-        await travel(p, id, 3, false, 5000);
-      }
+  try {
+    await travel(p, id, 3, false, 5000);
+  } catch (err) {
+    if (err.message === CANCEL) throw err;
+  }
+
+  check(id);
+
+  block = bot.blockAt(p);
+
+  if (!isNaturalLeaf(block, tree.name)) continue;
+
+  if (!bot.canDigBlock(block)) {
+    await climbForLog(p, id);
+  }
+
+  check(id);
+
+  block = bot.blockAt(p);
+
+  if (!block || !bot.canDigBlock(block)) continue;
+}
 
       check(id);
 
