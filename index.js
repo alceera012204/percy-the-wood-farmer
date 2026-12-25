@@ -774,8 +774,12 @@ if (currentTree.logs.length === 0) {
   if (!naturalLeaves || !naturalGround) return null;
 
   return {
-    name: logName,
-    logs
+  name: logName,
+  logs,
+  originalLogs: logs.map(p => p.clone()),
+  origin: logs.reduce((a, b) =>
+    a.y <= b.y ? a : b
+  ).clone()
   };
 }
   function findTreeCandidates() {
