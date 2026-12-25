@@ -1778,6 +1778,105 @@ function makeSession(
   }
 
   // --- Work scheduling ---
+  async function discardJunk(id) {
+  const junk = new Set([
+    // Seeds
+    'wheat_seeds',
+    'beetroot_seeds',
+    'melon_seeds',
+    'pumpkin_seeds',
+    'torchflower_seeds',
+    'pitcher_pod',
+    // Grass and vegetation
+    'short_grass',
+    'tall_grass',
+    'fern',
+    'large_fern',
+    'dead_bush',
+    'vine',
+    'glow_lichen',
+    'hanging_roots',
+    'leaf_litter',
+    'bush',
+    'firefly_bush',
+    'short_dry_grass',
+    'tall_dry_grass',
+    'seagrass',
+    'lily_pad',
+    // Flowers
+    'dandelion',
+    'poppy',
+    'blue_orchid',
+    'allium',
+    'azure_bluet',
+    'red_tulip',
+    'orange_tulip',
+    'white_tulip',
+    'pink_tulip',
+    'oxeye_daisy',
+    'cornflower',
+    'lily_of_the_valley',
+    'sunflower',
+    'lilac',
+    'rose_bush',
+    'peony',
+    'pink_petals',
+    'wildflowers',
+    'closed_eyeblossom',
+    'open_eyeblossom',
+    // Unnecessary natural blocks
+    'sand',
+    'red_sand',
+    'gravel',
+    'clay_ball',
+    'snowball',
+    'mud',
+    'moss_block',
+    'moss_carpet',
+    'pale_moss_block',
+    'pale_moss_carpet',
+    'pale_hanging_moss',
+    'rooted_dirt',
+    // Unwanted mob drops
+    'rotten_flesh',
+    'spider_eye',
+    'feather',
+    'ink_sac',
+    'glow_ink_sac'
+  ]);
+  for (const item of items()) {
+    check(id);
+    // Protect essential farming supplies
+    if (
+      FARM_ITEMS.has(item.name) ||
+      SCAFFOLD_BLOCKS.includes(item.name)
+    ) {
+      continue;
+    }
+    // Identify unnecessary items
+    if (
+      junk.has(item.name) ||
+      item.name.endsWith('_leaves') ||
+      item.name.endsWith('_carpet')
+    ) {
+      try {
+        await bot.tossStack(item);
+        check(id);
+        console.log(
+          '[Inventory] Discarded ' +
+          item.count + ' ' + item.name
+        );
+      } catch (err) {
+        if (err.message === CANCEL) throw err;
+
+        console.log(
+          '[Inventory] Disposal failed: ' +
+          err.message
+        );
+      }
+    }
+  }
+}
   async function work(id) {
     await discardJunk(id);
     check(id);
