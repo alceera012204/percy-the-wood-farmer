@@ -1817,7 +1817,38 @@ if (
   bot.chat('AFK mode active. Use percy resume first.');
   return;
 }
+if (command === 'organize' || command === 'trees') {
+  if (mode.workMode === command) {
+    bot.chat(command + ' mode is already active.');
+    return;
+  }
 
+  mode.workMode = command;
+
+  nextFarm = clock();
+  nextStorage = 0;
+
+  if (
+    active &&
+    ['Farm', 'Storage', 'Organize'].includes(active.name)
+  ) {
+    interrupt();
+  }
+
+  if (command === 'organize') {
+    idleReason = 'Organization Mode';
+
+    bot.chat('Organization mode enabled.');
+    console.log('[Mode] Organization enabled.');
+  } else {
+    idleReason = 'Tree Farming Mode';
+
+    bot.chat('Tree farming mode enabled.');
+    console.log('[Mode] Tree farming enabled.');
+  }
+
+  return;
+}
   if (command === 'sleep') {
     if (bot.isSleeping) {
       bot.chat('I am already sleeping.');
