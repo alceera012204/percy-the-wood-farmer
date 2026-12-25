@@ -79,7 +79,7 @@ const inArea = (p, home, radius, height) => !!p &&
   Math.abs(p.y - home.y) <= height;
 const total = (items, name) => items.filter(i => i.name === name).reduce((s, i) => s + i.count, 0);
 const reserve = (name, cfg) => {
-  if (TREE_LOGS.has(name)) return 0;
+  if (FARM_ITEMS.has(name)) return 0;
   return Infinity;
 };
 const surplus = (items, name, cfg) => Math.max(0, total(items, name) - reserve(name, cfg));
