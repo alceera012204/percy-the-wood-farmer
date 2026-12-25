@@ -124,3 +124,11 @@ test('wrong dimension prevents crop operations', async () => {
   assert.equal(s.status().task, 'Wrong dimension; farming paused');
   s.close();
 });
+
+ test('sapling storage keeps eight of each species and rejects mixed chests', () => {
+  const inv = [{name: 'oak_sapling', count: 205}, {name: 'birch_sapling', count: 53}];
+  assert.equal(R.surplus(inv, 'oak_sapling', {}), 197);
+  assert.equal(R.surplus(inv, 'birch_sapling', {}), 45);
+  assert.equal(R.matchingChest(inv, 'oak_sapling'), false);
+  assert.equal(R.matchingChest([inv[0]], 'oak_sapling'), true);
+});

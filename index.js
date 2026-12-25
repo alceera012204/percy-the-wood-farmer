@@ -1327,7 +1327,12 @@ function makeSession(
     return positions.filter(p => storageInside(p) && available(p) && (!keys.size || keys.has(keyOf(p))))
       .sort((a, b) => bot.entity.position.distanceTo(a) - bot.entity.position.distanceTo(b));
   }
+  const hasStorageSurplus = () => [...FARM_ITEMS].some(name =>
+    surplus(items(), name, options) > 0
+  );
+
   async function store(id) {
+    check(id);
 
     const dimension = bot.game?.dimension;
 
@@ -1337,7 +1342,7 @@ function makeSession(
       );
 
     if (!wanted().length) return;
-    nextStorage = clock() + 30000;
+    nextStorage = clock() + 60000;
 
     if (active) active.name = 'Storage';
 
@@ -1461,10 +1466,8 @@ function makeSession(
       }
     }
 
-    // Continue searching on subsequent farming cycles.
-    if (wanted().length) {
-      nextStorage = clock() + 4000;
-    }
+    // Retry on the next scheduled storage cycle.
+    nextStorage = clock() + 60000;
   }
 
   // --- Equipment and mob defense ---
@@ -2016,11 +2019,14 @@ function makeSession(
       check(id);
     }
 
-    if (bot.inventory.emptySlotCount() <= options.freeSlots) {
-      if (clock() >= nextStorage) {
-        await store(id);
-      }
+    if (clock() >= nextStorage && hasStorageSurplus()) {
+      await store(id);
+      check(id);
+      return;
+    }
 
+    if (bot.inventory.emptySlotCount() <= options.freeSlots) {
+      notice('Inventory space low; waiting for storage');
       return;
     }
 
@@ -2037,11 +2043,14 @@ function makeSession(
 
     check(id);
 
-    if (bot.inventory.emptySlotCount() <= options.freeSlots) {
-      if (clock() >= nextStorage) {
-        await store(id);
-      }
+    if (clock() >= nextStorage && hasStorageSurplus()) {
+      await store(id);
+      check(id);
+      return;
+    }
 
+    if (bot.inventory.emptySlotCount() <= options.freeSlots) {
+      notice('Inventory space low; waiting for storage');
       return;
     }
 
@@ -2459,6 +2468,7 @@ function main() {
   const pf = require('mineflayer-pathfinder');
   const mode = {
     afk: false,
+    workMode: 'trees',
     lastBed: null
   };
   let periodicReconnectTimer = null;
