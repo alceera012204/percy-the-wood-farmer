@@ -464,6 +464,12 @@ function makeSession(
     }
   }
 
+    check(id);
+
+  if (scaffoldOptions.enabled && getScaffoldItem()) {
+    return await climbForLog(p, id);
+  }
+
   return false;
 }
   async function harvestLog(p, logName, id) {
