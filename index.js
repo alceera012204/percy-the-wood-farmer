@@ -71,7 +71,7 @@ function makeSession(
   move.allow1by1towers = false;
   move.allowParkour = false;
   move.allowFreeMotion = false;
-  move.maxDropDown = 2;
+  move.maxDropDown = 3;
   move.scafoldingBlocks = [];
   move.liquidCost = 1000;
   move.infiniteLiquidDropdownDistance = false;
@@ -515,51 +515,100 @@ function makeSession(
   async function descendScaffold(id) {
     check(id);
 
-    while (placedScaffolds.size > 0) {
+    bot.pathfinder.setGoal(null);
+    bot.clearControlStates();
+
+    for (let step = 0; step < 64; step++) {
       check(id);
+
+      // Wait until Percy is standing steadily.
+      for (let wait = 0; wait < 20; wait++) {
+        if (bot.entity.onGround) break;
+
+        await WAIT(100);
+        check(id);
+      }
+
+      if (!bot.entity.onGround) return false;
 
       const feet = bot.entity.position.floored();
       const below = feet.offset(0, -1, 0);
       const key = keyOf(below);
-
       const record = placedScaffolds.get(key);
 
-      if (!record) break;
+      // Percy is no longer standing on scaffolding.
+      if (!record) return true;
 
       const block = bot.blockAt(below);
-      const landing = bot.blockAt(below.offset(0, -1, 0));
 
-      if (!block || block.name !== record.name) {
+      if (!block) return false;
+
+      if (block.name !== record.name) {
         placedScaffolds.delete(key);
-        break;
+        return true;
       }
 
-      if (!landing || landing.boundingBox !== 'block') {
-        idleReason = 'Scaffold descent blocked';
+      if (!treeInside(below)) return false;
+
+      // Check for a safe landing within 3 blocks.
+      let safeLanding = false;
+
+      for (let depth = 1; depth <= 3; depth++) {
+        const landing = bot.blockAt(
+          below.offset(0, -depth, 0)
+        );
+
+        if (!landing) break;
+
+        if (
+          landing.name.includes('lava') ||
+          landing.name.includes('fire') ||
+          landing.name.includes('cactus')
+        ) {
+          break;
+        }
+
+        if (landing.boundingBox === 'block') {
+          safeLanding = true;
+          break;
+        }
+  
+        if (!isAir(landing)) break;
+      }
+  
+      if (!safeLanding || !bot.canDigBlock(block)) {
+        console.log('[Scaffold] Safe descent unavailable');
         return false;
       }
 
-      if (!bot.entity.onGround) return false;
-      if (!bot.canDigBlock(block)) return false;
+    await equipScaffoldTool(block, id);
+    check(id);
 
-      await equipScaffoldTool(block, id);
-      await bot.dig(block, true);
+    const current = bot.blockAt(below);
 
-      if (!isAir(bot.blockAt(below))) {
-        return false;
-      }
-
-      placedScaffolds.delete(key);
-
-      console.log('[Scaffold] Removed ' + key);
-
-      await WAIT(700);
-
-      check(id);
+    if (
+      !treeInside(below) ||
+      current?.name !== record.name
+    ) {
+      return false;
     }
 
-    return placedScaffolds.size === 0;
+    await bot.dig(current, true);
+    check(id);
+
+    if (!isAir(bot.blockAt(below))) {
+      return false;
+    }
+
+    placedScaffolds.delete(key);
+
+    console.log('[Scaffold] Descending: ' + key);
+
+    await WAIT(800);
   }
+
+  return false;
+}
   async function cleanupScaffolds(id) {
     check(id);
 
