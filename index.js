@@ -192,6 +192,59 @@ function makeSession(
 
   return null;
 }
+  async function harvestLog(p, logName, id) {
+  check(id);
+
+  if (!treeInside(p)) return false;
+
+  let block = bot.blockAt(p);
+
+  if (block?.name !== logName) return false;
+
+  await travel(p, id, 2);
+
+  check(id);
+
+  const axe = bestAxe(items());
+
+  if (axe) {
+    await bot.equip(axe, 'hand');
+    check(id);
+  } else if (bot.heldItem) {
+    await bot.unequip('hand');
+    check(id);
+  }
+
+  block = bot.blockAt(p);
+
+  if (!treeInside(p) ||
+      block?.name !== logName ||
+      !bot.canDigBlock(block)) {
+    return false;
+  }
+
+  await bot.dig(block, true);
+
+  check(id);
+
+  if (bot.blockAt(p)?.name === logName) {
+    return false;
+  }
+
+  harvested++;
+
+  console.log('[Tree] Harvested ' + logName);
+
+  await WAIT(500);
+
+  try {
+    await collectDrops(p, id);
+  } catch (err) {
+    if (err.message === CANCEL) throw err;
+  }
+
+  return true;
+}
   function chestPositions() {
   function inspectTree(start) {
   const first = bot.blockAt(start);
