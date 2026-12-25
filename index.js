@@ -145,25 +145,6 @@ function makeSession(
       if (bot.pathfinder.goal === goal) bot.pathfinder.setGoal(null);
     }
   }
-  async function plant(p, crop, id) {
-    check(id);
-    if (!inside(p)) return false;
-    const rule = CROPS[crop], soil = bot.blockAt(p.offset(0,-1,0));
-    if (!rule || soil?.name !== rule.soil || !isAir(bot.blockAt(p))) return false;
-    const seed = items().find(i => i.name === rule.seed);
-    if (!seed) return false;
-    await bot.equip(seed, 'hand');
-    check(id);
-    if (!isAir(bot.blockAt(p)) || bot.blockAt(soil.position)?.name !== rule.soil) return false;
-    try { await bot.placeBlock(soil, p.minus(soil.position)); } catch (err) {
-      if (bot.blockAt(p)?.name !== crop) throw err;
-    }
-    check(id);
-    if (bot.blockAt(p)?.name !== crop) return false;
-    planted++;
-    plotMemory.delete(keyOf(p));
-    return true;
-  }
   async function collectDrops(p, id) {
     // At most two short collection movements, and only crop drops near this plot.
     for (let j = 0; j < 2; j++) {
