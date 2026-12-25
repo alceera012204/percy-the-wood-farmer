@@ -159,58 +159,6 @@ function makeSession(
       await WAIT(350);
     }
   }
-  async function harvest(p, id) {
-    check(id);
-    await travel(p, id, 1);
-    check(id);
-    const block = bot.blockAt(p);
-    if (!inside(p) || !mature(block) || !bot.canDigBlock(block)) return false;
-    const crop = block.name;
-    if (bot.heldItem && /_(sword|axe|pickaxe|shovel|hoe)$/.test(bot.heldItem.name)) {
-      await bot.unequip('hand');
-      check(id);
-    }
-    // Record before digging so an interrupted harvest can be repaired later.
-    rememberPlot(p, crop);
-    await bot.dig(block, true);
-    harvested++;
-    await WAIT(500);
-    check(id);
-    try { await collectDrops(p, id); } catch (err) { if (err.message === CANCEL) throw err; }
-    check(id);
-    if (await plant(p, crop, id)) console.log('[Farm] Harvested and replanted ' + crop);
-    else notice('Waiting for seeds to replant ' + crop);
-    return true;
-  }
-  function inferCrop(p, soilName) {
-    const nearby = new Set();
-    for (const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1]]) {
-      const b = bot.blockAt(p.offset(dx,0,dz));
-      if (CROPS[b?.name]?.soil === soilName) nearby.add(b.name);
-    }
-    return nearby.size === 1 ? [...nearby][0] : null;
-  }
-  function repairCandidate() {
-    if (!config.farm['repair-empty-plots']) return null;
-    for (const [k, v] of plotMemory) {
-      if (!inside(v.position)) continue;
-      const b = bot.blockAt(v.position);
-      if (b && !isAir(b)) { plotMemory.delete(k); continue; }
-      if (available(v.position) && within(v.position, options.scanRadius) &&
-          total(items(), CROPS[v.crop].seed) > 0) return v;
-    }
-    const soils = bot.findBlocks({
-      matching: b => b.name === 'farmland' || b.name === 'soul_sand',
-      maxDistance: options.scanRadius, count: 64
-    });
-    for (const soil of soils) {
-      const p = soil.offset(0,1,0);
-      if (!inside(p) || !available(p) || !isAir(bot.blockAt(p))) continue;
-      const crop = inferCrop(p, bot.blockAt(soil)?.name);
-      if (crop && total(items(), CROPS[crop].seed) > 0) return { position: p, crop };
-    }
-    return null;
-  }
   function chestPositions() {
     const explicit = config.farm['storage-chests'] || [];
     const keys = new Set(explicit.map(keyOf));
