@@ -683,7 +683,7 @@ check(id);
         cleared++;
       }
 
-      await WAIT(250);
+      await WAIT(100);
 
     } catch (err) {
       if (err.message === CANCEL) throw err;
