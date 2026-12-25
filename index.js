@@ -1500,9 +1500,9 @@ if (
     bot.chat(
       (mode.afk ? 'AFK Mode | ' : 'Normal Mode | ') +
       (bot.isSleeping ? 'Sleeping' : s.task) +
-      ' | HP ' + s.health + '/20' +
-      ' | Hunger ' + s.hunger + '/20' +
-    );
+       ' | HP ' + s.health + '/20' +
+      ' | Hunger ' + s.hunger + '/20'
+);
   }
 }
   function onDeath() { interrupt(); idleReason = 'Waiting for respawn'; }
