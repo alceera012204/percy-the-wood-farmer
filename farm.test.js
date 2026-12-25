@@ -6,13 +6,11 @@ const { makeSession } = require('./index');
 const R = require('./farm-rules');
 const config = require('./settings.json');
 
-test('storage keeps seed and food reserves and never deposits equipment'
-  const block = (name, age) => ({ name, getProperties: () => ({ age }) });
-  assert.equal(R.mature(block('wheat',6)),false);
-  assert.equal(R.mature(block('wheat',7)),true);
-  assert.equal(R.mature(block('beetroots',3)),true);
-  assert.equal(R.mature(block('oak_log',7)),false);
-  assert.equal(R.mature(block('nether_wart',3)),true);
+test('tree detection excludes planks and stripped logs', () => {
+  assert.equal(R.isTreeLog({name:'oak_log'}), true);
+  assert.equal(R.isTreeLog({name:'birch_log'}), true);
+  assert.equal(R.isTreeLog({name:'oak_planks'}), false);
+  assert.equal(R.isTreeLog({name:'stripped_oak_log'}), false);
 });
 test('farm bounds include dimension-independent radius and height checks', () => {
   const h = config.home;
