@@ -193,6 +193,41 @@ function makeSession(
 
   return null;
 }
+  async function approachLog(p, id) {
+  check(id);
+
+  const block = bot.blockAt(p);
+
+  if (!isTreeLog(block) || !treeInside(p)) {
+    return false;
+  }
+
+  if (bot.canDigBlock(block)) {
+    return true;
+  }
+
+  for (const reach of [3, 2, 1]) {
+    check(id);
+
+    try {
+      await travel(p, id, reach, false, 6000);
+
+      check(id);
+
+      const target = bot.blockAt(p);
+
+      if (isTreeLog(target) &&
+          treeInside(p) &&
+          bot.canDigBlock(target)) {
+        return true;
+      }
+    } catch (err) {
+      if (err.message === CANCEL) throw err;
+    }
+  }
+
+  return false;
+}
   async function harvestLog(p, logName, id) {
   check(id);
 
