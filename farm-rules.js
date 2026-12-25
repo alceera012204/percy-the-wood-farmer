@@ -101,4 +101,28 @@ function matchingChest(items, name) {
   return items.length > 0 &&
     items.every(i => i.name === name);
 }
-module.exports = { CROPS, FARM_ITEMS, EDIBLE, HOSTILES, dimensionName, keyOf, isAir, mature, inArea, total, surplus, reserve, chooseFood, bestWeapon, matchingChest, materialRank };
+module.exports = {
+  CROPS,
+  FARM_ITEMS,
+  EDIBLE,
+  HOSTILES,
+  TREE_TYPES,
+  TREE_LOGS,
+  TREE_GROUND,
+  dimensionName,
+  keyOf,
+  isAir,
+  mature,
+  inArea,
+  total,
+  surplus,
+  reserve,
+  chooseFood,
+  bestWeapon,
+  bestAxe,
+  matchingChest,
+  materialRank,
+  isTreeLog,
+  isNaturalLeaf,
+  isTreeGround
+};
