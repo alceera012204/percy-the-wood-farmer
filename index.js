@@ -662,7 +662,14 @@ check(id);
 }
 
 if (currentTree.logs.length === 0) {
+  console.log('[Tree] Collecting remaining dropped items');
+
+  await collectDrops(bot.entity.position.clone(), id);
+
+  check(id);
+
   console.log('[Tree] Finished tree harvesting attempt');
+
   currentTree = null;
 }
 
