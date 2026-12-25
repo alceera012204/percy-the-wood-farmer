@@ -1455,7 +1455,7 @@ if (
   mode.afk &&
   !['status', 'help', 'controls', 'commands'].includes(command)
 ) {
-  bot.chat('AFK mode active. Use baby resume first.');
+  bot.chat('AFK mode active. Use percy resume first.');
   return;
 }
 
