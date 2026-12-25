@@ -47,7 +47,6 @@ function makeSession(
   let nextAttack = 0, nextRetreat = 0, nextEat = 0, nextStorage = 0, shield = false;
   let container = null, ticker = null, idleReason = 'Waiting for world', nextNotice = 0;
   let harvested = 0, planted = 0, stored = 0, lastStatus = 0, chestCursor = 0;
-  const plotMemory = new Map(); // Only unfinished replants, limited to 128 positions.
   const retry = new Map(); // Bounded retry list; cleared incrementally.
   const move = new Movements(bot);
   move.canDig = false;
