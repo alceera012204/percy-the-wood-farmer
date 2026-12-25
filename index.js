@@ -54,6 +54,7 @@ function makeSession(
   let container = null, ticker = null, idleReason = 'Waiting for world', nextNotice = 0;
   let harvested = 0, planted = 0, stored = 0, lastStatus = 0, chestCursor = 0;
   const retry = new Map(); // Bounded retry list; cleared incrementally.
+  let currentTree = null;
   const move = new Movements(bot);
   move.canDig = false;
   move.allow1by1towers = false;
