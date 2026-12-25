@@ -483,6 +483,35 @@ function makeSession(
 
     return false;
   }
+  async function equipScaffoldTool(block, id) {
+    check(id);
+
+    const shovelBlocks = [
+      'dirt',
+      'coarse_dirt',
+      'rooted_dirt',
+      'grass_block',
+      'sand',
+      'red_sand',
+      'gravel'
+    ];
+
+    const suffix = shovelBlocks.includes(block.name)
+      ? '_shovel'
+      : '_pickaxe';
+
+    const tool = items().find(
+      i => i.name.endsWith(suffix)
+    );
+
+    if (tool) {
+      await bot.equip(tool, 'hand');
+    } else if (bot.heldItem) {
+      await bot.unequip('hand');
+    }
+
+    check(id);
+  }
   async function descendScaffold(id) {
     check(id);
 
