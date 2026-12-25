@@ -382,7 +382,7 @@ if (active) active.name = 'Storage';
   async function eat(id) {
     check(id);
     const food = chooseFood(items(), bot.registry, bot.food, options.seedReserve);
-    if (!food) { notice('Low hunger: supply food or grow edible crops'); return; }
+    if (!food) { notice('Low hunger: food required from storage'); return; }
     await bot.equip(food, 'hand');
     check(id);
     await bot.consume();
