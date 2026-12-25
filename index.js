@@ -602,10 +602,21 @@ check(id);
     currentTree.logs.shift();
   }
 
-  if (currentTree.logs.length === 0) {
-    console.log('[Tree] Finished tree harvesting attempt');
-    currentTree = null;
+  if (placedScaffolds.size > 0) {
+  const cleaned = await cleanupScaffolds(id);
+
+  check(id);
+
+  if (!cleaned) {
+    idleReason = 'Scaffold cleanup pending';
+    return batchCount > 0;
   }
+}
+
+if (currentTree.logs.length === 0) {
+  console.log('[Tree] Finished tree harvesting attempt');
+  currentTree = null;
+}
 
   return batchCount > 0;
 }
