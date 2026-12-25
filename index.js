@@ -444,6 +444,14 @@ function makeSession(
     return true;
   }
 
+  if (placedScaffolds.size > 0) {
+  const cleaned = await cleanupScaffolds(id);
+
+  check(id);
+
+  if (!cleaned) return false;
+}
+
   for (const reach of [3, 2, 1]) {
     check(id);
 
