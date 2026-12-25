@@ -166,26 +166,59 @@ function makeSession(
     }
   }
   async function collectDrops(p, id) {
-    // Collect dropped logs near the harvested tree.
-    for (let j = 0; j < 2; j++) {
-      check(id);
-      const drop = Object.values(bot.entities || {}).filter(e => {
-        if (e?.name !== 'item' || !e.position || !inside(e.position) ||
-            e.position.distanceTo(p) > 3 || !within(e.position, 4)) return false;
-        try {
-  const name = e.getDroppedItem()?.name;
+    const attempted = new Set();
 
-  return TREE_LOGS.has(name) ||
-       SCAFFOLD_BLOCKS.includes(name);
-} catch {
-  return false;
-}
-      }).sort((a,b) => bot.entity.position.distanceTo(a.position) - bot.entity.position.distanceTo(b.position))[0];
-      if (!drop) break;
-      if (!within(drop.position, 0.9)) await travel(drop.position, id, 0, false, 4000);
-      await WAIT(350);
+  for (let j = 0; j < 16; j++) {
+    check(id);
+
+    if (bot.inventory.emptySlotCount() <= options.freeSlots) {
+      break;
+    }
+
+    const drop = Object.values(bot.entities || {})
+      .filter(e => {
+        if (e?.name !== 'item' ||
+            !e.position ||
+            attempted.has(e.id) ||
+            !inside(e.position) ||
+            e.position.distanceTo(p) > 16 ||
+            !within(e.position, 16)) {
+          return false;
+        }
+
+        try {
+          const name = e.getDroppedItem()?.name;
+
+          return TREE_LOGS.has(name) ||
+                 SCAFFOLD_BLOCKS.includes(name);
+        } catch {
+          return false;
+        }
+      })
+      .sort((a, b) =>
+        bot.entity.position.distanceTo(a.position) -
+        bot.entity.position.distanceTo(b.position)
+      )[0];
+
+    if (!drop) break;
+
+    attempted.add(drop.id);
+
+    try {
+      await travel(drop.position, id, 0, false, 6000);
+
+      check(id);
+
+      await WAIT(500);
+
+      if (!bot.entities[drop.id]) {
+        console.log('[Collection] Dropped item recovered');
+      }
+    } catch (err) {
+      if (err.message === CANCEL) throw err;
     }
   }
+}
   function findNaturalTree() {
   const candidates = findTreeCandidates();
   const rejected = new Set();
