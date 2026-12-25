@@ -55,6 +55,13 @@ function makeSession(
   let harvested = 0, planted = 0, stored = 0, lastStatus = 0, chestCursor = 0;
   const retry = new Map(); // Bounded retry list; cleared incrementally.
   let currentTree = null;
+  const placedScaffolds = new Map();
+  const scaffoldOptions = {
+  enabled: true,
+  maxHeight: 32,
+  reserve: 64,
+  cleanup: true
+  };
   const move = new Movements(bot);
   move.canDig = false;
   move.allow1by1towers = false;
