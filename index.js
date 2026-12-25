@@ -442,76 +442,43 @@ console.log('[Bed] Saved last bed:', mode.lastBed);
     bot.chat('Unable to sleep: ' + err.message);
   }
 }
-  async function work(id) {
-    check(id);
-    if (!inside(bot.entity.position)) {
-      notice('Outside farm: returning to configured home');
-      // Only attempt a return from nearby, avoiding unbounded paths.
-      if (inArea(bot.entity.position, home, options.radius + 24, options.height + 8)) {
-        const target = bot.entity.position.offset(home.x - bot.entity.position.x, home.y - bot.entity.position.y, home.z - bot.entity.position.z);
-        await travel(target, id, 3, false, 20000);
-      } else notice('Too far from farm; move bot back to home');
-      return;
-    }
-    const desperate = bot.food <= 6 && !chooseFood(items(), bot.registry, bot.food, options.seedReserve);
-    if (desperate) {
-      const p = bot.findBlocks({
-        matching: b => mature(b) && ['carrots', 'potatoes', 'beetroots'].includes(b.name),
-        maxDistance: options.scanRadius, count: 16
-      }).filter(p => inside(p) && available(p))[0];
-      if (!p || bot.inventory.emptySlotCount() < 1) {
-        notice('Urgently needs food; provide food or reachable edible crops');
-        return;
-      }
-      try { if (!await harvest(p, id)) defer(p); }
-      catch (err) { if (err.message === CANCEL) throw err; defer(p); }
-      return;
-    }
-    await equipArmor(id);
-    if (bot.inventory.emptySlotCount() <= options.freeSlots && clock() >= nextStorage) {
-      await store(id); return;
-    }
-    for (let i = 0; i < options.batch; i++) {
-      check(id);
-      if (bot.food <= 6 || bot.inventory.emptySlotCount() <= 1 ||
-          (bot.food < 18 && chooseFood(items(), bot.registry, bot.food, options.seedReserve))) break;
-      const m = i === 0 ? repairCandidate() : null;
-      if (m) {
-        try {
-          await travel(m.position, id, 1);
-          if (!await plant(m.position, m.crop, id)) defer(m.position);
-        } catch (err) { if (err.message === CANCEL) throw err; defer(m.position); }
-        continue;
-      }
-      const p = bot.findBlocks({ matching: mature, maxDistance: options.scanRadius, count: 32 })
-        .filter(p => inside(p) && available(p))
-        .sort((a,b) => bot.entity.position.distanceTo(a)-bot.entity.position.distanceTo(b))[0];
-      if (!p) {
-  const hasSurplus = [...FARM_ITEMS].some(name =>
-    surplus(items(), name, options) > 0
-  );
+async function work(id) {
+  check(id);
 
-  if (hasSurplus && clock() >= nextStorage) {
-    console.log('[Farm] Waiting for crops. Organizing storage.');
+  if (!inside(bot.entity.position)) {
+    notice('Outside working area: returning home');
 
-    await store(id);
+    if (inArea(
+      bot.entity.position,
+      home,
+      options.radius + 24,
+      options.height + 8
+    )) {
+      const target = bot.entity.position.offset(
+        home.x - bot.entity.position.x,
+        home.y - bot.entity.position.y,
+        home.z - bot.entity.position.z
+      );
+
+      await travel(target, id, 3, false, 20000);
+    }
 
     return;
   }
 
-  idleReason = hasSurplus
-    ? 'Waiting to retry storage'
-    : 'Waiting for mature crops';
-
-  return;
-}
-      try { if (!await harvest(p, id)) defer(p); }
-      catch (err) { if (err.message === CANCEL) throw err; defer(p); console.log('[Farm] Plot skipped: ' + err.message); }
-    }
-    check(id);
-    if (clock() >= nextStorage) await store(id);
-    idleReason = 'Waiting for mature crops';
+  if (bot.food <= 6) {
+    notice('Urgently needs food; please provide food');
+    return;
   }
+
+  await equipArmor(id);
+
+  if (clock() >= nextStorage) {
+    await store(id);
+  }
+
+  idleReason = 'Waiting for tree harvesting';
+}
   async function goToAfkPosition(id) {
   if (bot.isSleeping) {
     await bot.wake();
