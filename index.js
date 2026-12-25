@@ -618,9 +618,7 @@ function afkTick() {
   health: bot.health,
   hunger: bot.food,
   harvested,
-  replanted: planted,
-  stored,
-  pendingPlots: plotMemory.size
+  stored
 });
   function onChat(username, text) {
   if (username === bot.username || !ready()) return;
