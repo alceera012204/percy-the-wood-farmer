@@ -309,23 +309,37 @@ function makeSession(
   // --- Tree discovery and scaffolding ---
   function findNaturalTree() {
     const candidates = findTreeCandidates();
-    const rejected = new Set();
-
+    const inspected = new Set();
+    let nearestTree = null;
+    let nearestDistance = Infinity;
     for (const p of candidates) {
-      if (rejected.has(keyOf(p))) continue;
-
+      if (inspected.has(keyOf(p))) continue;
       const tree = inspectTree(p);
-
-      if (tree) {
-        return tree;
-      }
-
-      rejected.add(keyOf(p));
+      if (!tree) {
+      inspected.add(keyOf(p));
       defer(p, 60000);
+      continue;
     }
-
-    return null;
+    for (const log of tree.logs) {
+      inspected.add(keyOf(log));
+    }
+    const distance = bot.entity.position.distanceTo(tree.origin);
+    if (distance < nearestDistance) {
+      nearestTree = tree;
+      nearestDistance = distance;
+    }
   }
+
+  if (nearestTree) {
+    console.log(
+      '[Tree] Selected nearest tree at ' +
+      nearestDistance.toFixed(1) + ' blocks'
+    );
+  }
+
+  return nearestTree;
+}
+  
   function getScaffoldItem() {
     for (const name of SCAFFOLD_BLOCKS) {
       const item = items().find(i => i.name === name);
