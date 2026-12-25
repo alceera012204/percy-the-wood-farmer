@@ -16,7 +16,7 @@
     "dimension": "overworld"
   },
   "farm": {
-    "radius": 128,
+    "radius": 256,
     "vertical-range": 48,
     "scan-radius": 64,
     "scan-interval-ms": 4000,
