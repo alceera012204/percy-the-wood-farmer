@@ -87,6 +87,15 @@ function bestWeapon(items) {
     (materialRank[b.name.split('_')[0]] || 0) - (materialRank[a.name.split('_')[0]] || 0) ||
     (a.durabilityUsed || 0) - (b.durabilityUsed || 0))[0];
 }
+function bestAxe(items) {
+  return items.filter(i => /_axe$/.test(i.name))
+    .sort((a, b) =>
+      (materialRank[b.name.split('_')[0]] || 0) -
+      (materialRank[a.name.split('_')[0]] || 0) ||
+      (a.durabilityUsed || 0) -
+      (b.durabilityUsed || 0)
+    )[0];
+}
 function matchingChest(items, name) {
   // Do not mix unrelated item types or take anything from arbitrary chests.
   return items.length > 0 &&
