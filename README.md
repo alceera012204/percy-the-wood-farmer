@@ -1,4 +1,4 @@
-# Mingmingramsey — dedicated farm bot v3
+# Percy — Dedicated Wood Farmer
 
 This replacement focuses only on crop farming and self-preservation. It preserves the previous Minecraft connection settings (server, username, offline authentication setting and requested protocol version) and the configured home coordinates. It does not change an existing GitHub repository or deploy a new service.
 
