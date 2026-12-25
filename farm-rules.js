@@ -51,6 +51,14 @@ const dimensionName = d => String(d || '').replace(/^minecraft:/, '');
 const keyOf = p => [p.x, p.y, p.z].join(',');
 const isAir = b => ['air', 'cave_air', 'void_air'].includes(b?.name);
 const mature = b => !!CROPS[b?.name] && Number(b.getProperties?.()?.age) >= CROPS[b.name].age;
+const isTreeLog = b => TREE_LOGS.has(b?.name);
+
+const isNaturalLeaf = (b, logName) =>
+  !!b &&
+  b.name === TREE_TYPES[logName] &&
+  String(b.getProperties?.()?.persistent) === 'false';
+
+const isTreeGround = b => TREE_GROUND.has(b?.name);
 const inArea = (p, home, radius, height) => !!p &&
   Math.hypot(p.x - home.x, p.z - home.z) <= radius &&
   Math.abs(p.y - home.y) <= height;
