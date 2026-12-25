@@ -174,6 +174,76 @@ function makeSession(
     }
   }
   function chestPositions() {
+  function inspectTree(start) {
+  const first = bot.blockAt(start);
+
+  if (!isTreeLog(first) || !treeInside(start)) {
+    return null;
+  }
+
+  const logName = first.name;
+  const queue = [start];
+  const visited = new Set();
+  const logs = [];
+
+  let naturalLeaves = false;
+  let naturalGround = false;
+
+  const maxLogs = 256;
+
+  while (queue.length > 0) {
+    const p = queue.shift();
+    const key = keyOf(p);
+
+    if (visited.has(key)) continue;
+    visited.add(key);
+
+    const block = bot.blockAt(p);
+
+    if (!block) return null;
+    if (block.name !== logName) continue;
+
+    if (!treeInside(p)) return null;
+
+    logs.push(p);
+
+    if (logs.length > maxLogs) return null;
+
+    if (isTreeGround(bot.blockAt(p.offset(0, -1, 0)))) {
+      naturalGround = true;
+    }
+
+    for (let x = -1; x <= 1; x++) {
+      for (let y = -1; y <= 1; y++) {
+        for (let z = -1; z <= 1; z++) {
+          if (x === 0 && y === 0 && z === 0) continue;
+
+          const nearby = p.offset(x, y, z);
+          const neighbor = bot.blockAt(nearby);
+
+          if (!neighbor) return null;
+
+          if (isNaturalLeaf(neighbor, logName)) {
+            naturalLeaves = true;
+          }
+
+          if (neighbor.name === logName &&
+              !visited.has(keyOf(nearby))) {
+            queue.push(nearby);
+          }
+        }
+      }
+    }
+  }
+
+  if (logs.length < 3) return null;
+  if (!naturalLeaves || !naturalGround) return null;
+
+  return {
+    name: logName,
+    logs
+  };
+}
   function findTreeCandidates() {
   return bot.findBlocks({
     matching: b => isTreeLog(b),
