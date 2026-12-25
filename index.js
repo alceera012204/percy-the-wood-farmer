@@ -2348,7 +2348,7 @@ function makeSession(
       return;
     }
 
-    if (command === 'status') {
+        if (command === 'status') {
       if (clock() - lastStatus < 5000) return;
 
       lastStatus = clock();
@@ -2365,6 +2365,72 @@ function makeSession(
         ' | HP ' + s.health + '/20' +
         ' | Hunger ' + s.hunger + '/20'
       );
+
+      // Inventory capacity
+      const inventory = bot.inventory.items();
+      const freeSlots = bot.inventory.emptySlotCount();
+
+      bot.chat(
+        'Inventory: ' + (36 - freeSlots) +
+        '/36 slots used | Free: ' + freeSlots
+      );
+
+      // Equipped items
+      const equipped = slot =>
+        bot.inventory.slots[
+          bot.getEquipmentDestSlot(slot)
+        ]?.name || 'None';
+
+      bot.chat(
+        'Hand: ' + (bot.heldItem?.name || 'None') +
+        ' | Off-hand: ' + equipped('off-hand')
+      );
+
+      bot.chat(
+        'Armor: ' +
+        equipped('head') + ', ' +
+        equipped('torso') + ', ' +
+        equipped('legs') + ', ' +
+        equipped('feet')
+      );
+
+      // Combine identical inventory items
+      const quantities = new Map();
+
+      for (const item of inventory) {
+        quantities.set(
+          item.name,
+          (quantities.get(item.name) || 0) + item.count
+        );
+      }
+
+      const details = [...quantities.entries()]
+        .sort((a, b) => b[1] - a[1])
+        .map(([name, count]) => name + ' x' + count);
+
+      // Display inventory contents
+      if (!details.length) {
+        bot.chat('Inventory is empty.');
+      } else {
+        let message = 'Items: ';
+
+        for (const detail of details) {
+          if (message.length + detail.length + 2 > 180) {
+            bot.chat(message);
+            message = 'Items: ';
+          }
+
+          message +=
+            (message === 'Items: ' ? '' : ', ') +
+            detail;
+        }
+
+        if (message !== 'Items: ') {
+          bot.chat(message);
+        }
+      }
+
+      return;
     }
   }
 
