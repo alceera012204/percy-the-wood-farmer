@@ -1503,10 +1503,7 @@ if (
       (mode.afk ? 'AFK Mode | ' : 'Normal Mode | ') +
       (bot.isSleeping ? 'Sleeping' : s.task) +
       ' | HP ' + s.health + '/20' +
-      ' | Food ' + s.hunger + '/20' +
-      ' | Harvested ' + harvested +
-      ' | Replanted ' + planted +
-      ' | Stored ' + stored
+      ' | Hunger ' + s.hunger + '/20' +
     );
   }
 }
