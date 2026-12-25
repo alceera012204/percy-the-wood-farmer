@@ -1525,7 +1525,118 @@ async function organize(id) {
     check(id);
   }
 }
-async function work(id) {
+let explorationDirection = 0;
+
+async function exploreForest(id) {
+  check(id);
+
+  if (mode.afk || mode.workMode !== 'trees') {
+    return false;
+  }
+
+  if (placedScaffolds.size > 0) {
+    return false;
+  }
+
+  const origin = bot.entity.position.floored();
+
+  const directions = [
+    [1, 0],
+    [1, 1],
+    [0, 1],
+    [-1, 1],
+    [-1, 0],
+    [-1, -1],
+    [0, -1],
+    [1, -1]
+  ];
+
+  idleReason = 'Exploring for new trees';
+
+  for (let attempt = 0; attempt < 8; attempt++) {
+    check(id);
+
+    const direction =
+      directions[explorationDirection % directions.length];
+
+    explorationDirection++;
+
+    const length = Math.hypot(
+      direction[0],
+      direction[1]
+    );
+
+    for (const distance of [32, 24, 16]) {
+      check(id);
+
+      const dx = Math.round(
+        direction[0] / length * distance
+      );
+
+      const dz = Math.round(
+        direction[1] / length * distance
+      );
+
+      for (let dy = -6; dy <= 6; dy++) {
+        const target = origin.offset(dx, dy, dz);
+
+        if (!inside(target)) continue;
+
+        const ground = bot.blockAt(
+          target.offset(0, -1, 0)
+        );
+
+        const feet = bot.blockAt(target);
+
+        const head = bot.blockAt(
+          target.offset(0, 1, 0)
+        );
+
+        if (!ground || !feet || !head) continue;
+
+        if (ground.boundingBox !== 'block') continue;
+
+        if (!['grass_block', 'dirt', 'coarse_dirt',
+               'podzol', 'stone'].includes(ground.name)) {
+          continue;
+        }
+
+        if (!isAir(feet) || !isAir(head)) continue;
+
+        try {
+          console.log(
+            '[Explore] Moving to ' +
+            target.x + ', ' +
+            target.y + ', ' +
+            target.z
+          );
+
+          await travel(target, id, 2, false, 12000);
+
+          check(id);
+
+          await WAIT(2000);
+
+          check(id);
+
+          return true;
+
+        } catch (err) {
+          if (err.message === CANCEL) throw err;
+
+          break;
+        }
+      }
+    }
+  }
+
+  idleReason = 'No reachable exploration location';
+
+  console.log('[Explore] No reachable location. Retrying.');
+
+  return false;
+}
+  async function work(id) {
   check(id);
 
   if (placedScaffolds.size > 0) {
