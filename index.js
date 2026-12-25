@@ -885,8 +885,7 @@ function makeSession(
         p.z - tree.origin.z
       );
 
-      return distance >= 8 &&
-        distance <= 16 &&
+      return distance <= 12 &&
         Math.abs(p.y - tree.origin.y) <= 3 &&
         treeInside(p);
     }).sort((a, b) =>
