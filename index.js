@@ -1876,7 +1876,7 @@ if (command === 'organize' || command === 'trees') {
     command === 'commands'
   ) {
     bot.chat(
-      'Commands: percy afk, percy resume, percy sleep, percy wake up, percy status, percy help'
+      'Commands: percy trees, percy organize, percy afk, percy resume, percy sleep, percy wake up, percy status, percy help'
     );
     return;
   }
