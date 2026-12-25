@@ -173,6 +173,25 @@ function makeSession(
       await WAIT(350);
     }
   }
+  function findNaturalTree() {
+  const candidates = findTreeCandidates();
+  const rejected = new Set();
+
+  for (const p of candidates) {
+    if (rejected.has(keyOf(p))) continue;
+
+    const tree = inspectTree(p);
+
+    if (tree) {
+      return tree;
+    }
+
+    rejected.add(keyOf(p));
+    defer(p, 60000);
+  }
+
+  return null;
+}
   function chestPositions() {
   function inspectTree(start) {
   const first = bot.blockAt(start);
