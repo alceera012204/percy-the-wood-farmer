@@ -292,6 +292,48 @@ function makeSession(
     bot.setControlState('jump', false);
   }
 }
+  async function climbForLog(p, id) {
+  check(id);
+
+  if (!scaffoldOptions.enabled) return false;
+  if (!treeInside(p)) return false;
+
+  const pos = bot.entity.position;
+
+  const horizontalDistance = Math.hypot(
+    p.x + 0.5 - pos.x,
+    p.z + 0.5 - pos.z
+  );
+
+  if (horizontalDistance > 3) return false;
+
+  for (let step = 0;
+       step < scaffoldOptions.maxHeight;
+       step++) {
+
+    check(id);
+
+    const target = bot.blockAt(p);
+
+    if (!isTreeLog(target)) return false;
+
+    if (bot.canDigBlock(target)) {
+      return true;
+    }
+
+    if (p.y <= bot.entity.position.y) {
+      return false;
+    }
+
+    if (!(await scaffoldUp(id))) {
+      return false;
+    }
+
+    await WAIT(600);
+  }
+
+  return false;
+}
   async function approachLog(p, id) {
   check(id);
 
