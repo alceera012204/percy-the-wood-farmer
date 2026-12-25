@@ -989,6 +989,16 @@ console.log('[Bed] Saved last bed:', mode.lastBed);
 async function work(id) {
   check(id);
 
+  if (placedScaffolds.size > 0) {
+    idleReason = 'Recovering unfinished scaffolding';
+
+    const cleaned = await cleanupScaffolds(id);
+
+    check(id);
+
+    if (!cleaned) return;
+  }
+
   if (!inside(bot.entity.position)) {
     notice('Outside working area: returning home');
 
