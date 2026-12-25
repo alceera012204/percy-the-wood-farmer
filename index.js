@@ -1324,9 +1324,13 @@ function afkTick() {
 }
     if (correctDimension() && config.defense['auto-eat'] && bot.food < 18 && clock() >= nextEat) {
       nextEat = clock() + 2000;
-      if (chooseFood(items(), bot.registry, bot.food, options.seedReserve)) {
-        run('Food', eat); return;
-      }
+      if (
+        chooseFood(items(), bot.registry, bot.food, 0) ||
+        clock() >= nextSupply
+        ) {
+      run('Food', eat);
+      return;
+  }
       if (bot.food <= 6) notice('Urgently needs food; checking storage');
     }
     if (!correctDimension()) { notice('Wrong dimension; farming paused'); return; }
