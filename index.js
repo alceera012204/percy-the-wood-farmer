@@ -246,6 +246,75 @@ function makeSession(
 
   return true;
 }
+  async function harvestTree(id) {
+  check(id);
+
+  if (!currentTree) {
+    currentTree = findNaturalTree();
+
+    if (!currentTree) {
+      idleReason = 'No valid trees nearby';
+      return false;
+    }
+
+    console.log(
+      '[Tree] Detected ' + currentTree.name +
+      ' with ' + currentTree.logs.length + ' logs'
+    );
+  }
+
+  let batchCount = 0;
+
+  while (
+    currentTree.logs.length > 0 &&
+    batchCount < options.batch
+  ) {
+    check(id);
+
+    if (bot.food <= 6 ||
+        bot.inventory.emptySlotCount() <= 1 ||
+        (bot.food < 18 &&
+         chooseFood(items(), bot.registry, bot.food, 0))) {
+      break;
+    }
+
+    currentTree.logs.sort((a, b) =>
+      bot.entity.position.distanceTo(a) -
+      bot.entity.position.distanceTo(b)
+    );
+
+    const p = currentTree.logs[0];
+
+    if (!treeInside(p) ||
+        bot.blockAt(p)?.name !== currentTree.name) {
+      currentTree.logs.shift();
+      continue;
+    }
+
+    try {
+      if (await harvestLog(p, currentTree.name, id)) {
+        batchCount++;
+      } else {
+        defer(p);
+      }
+    } catch (err) {
+      if (err.message === CANCEL) throw err;
+
+      defer(p);
+
+      console.log('[Tree] Log skipped: ' + err.message);
+    }
+
+    currentTree.logs.shift();
+  }
+
+  if (currentTree.logs.length === 0) {
+    console.log('[Tree] Finished tree harvesting attempt');
+    currentTree = null;
+  }
+
+  return batchCount > 0;
+}
   function chestPositions() {
   function inspectTree(start) {
   const first = bot.blockAt(start);
