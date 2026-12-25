@@ -52,7 +52,7 @@ function mock() {
   let cropAge=7, cropName='wheat', seeds=20;
   const block = (name,position,age) => ({name,position,boundingBox:name==='farmland'?'block':'empty',getProperties:()=>({age})});
   Object.assign(bot,{
-    username: 'mingmingramsey', game:{dimension:'overworld'}, health:20,food:20,
+    username: 'percy', game:{dimension:'overworld'}, health:20,food:20,
     entity:{position:new Vec(x,y,z)}, entities:{}, registry:{}, heldItem:null,
     inventory:{items:()=>[{name:'wheat_seeds',count:seeds,type:1}],slots:[],emptySlotCount:()=>20},
     getEquipmentDestSlot:()=>1,
