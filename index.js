@@ -1186,6 +1186,17 @@ async function work(id) {
   }
 
   await equipArmor(id);
+  if (
+  scaffoldCount() < 16 &&
+  bot.inventory.emptySlotCount() > options.freeSlots &&
+  clock() >= nextSupply
+) {
+  nextSupply = clock() + 15000;
+
+  await retrieveSupplies(id, 'scaffold');
+
+  check(id);
+}
 
 if (bot.inventory.emptySlotCount() <= options.freeSlots) {
   if (clock() >= nextStorage) {
