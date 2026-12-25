@@ -408,7 +408,14 @@ if (tool) {
 
   await descendScaffold(id);
 
-  check(id);
+check(id);
+
+const supportingBlock = bot.entity.position
+  .floored().offset(0, -1, 0);
+
+if (placedScaffolds.has(keyOf(supportingBlock))) {
+  return false;
+}
 
   const remaining = [...placedScaffolds.values()]
     .sort((a, b) => b.position.y - a.position.y);
