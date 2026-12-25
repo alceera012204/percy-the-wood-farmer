@@ -119,6 +119,7 @@ module.exports = {
   HOSTILES,
   TREE_TYPES,
   TREE_LOGS,
+  SCAFFOLD_BLOCKS,
   TREE_GROUND,
   dimensionName,
   keyOf,
