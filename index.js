@@ -931,11 +931,32 @@ check(id);
 }
 
 if (currentTree.logs.length === 0) {
-  console.log('[Tree] Collecting remaining dropped items');
+  const finishedTree = currentTree;
 
-  await collectDrops(bot.entity.position.clone(), id);
+  const fullyHarvested = finishedTree.originalLogs.every(p =>
+    bot.blockAt(p) &&
+    bot.blockAt(p).name !== finishedTree.name
+  );
 
-  check(id);
+  if (fullyHarvested) {
+    console.log('[Tree] Clearing remaining leaves');
+
+    await clearTreeLeaves(finishedTree, id);
+
+    check(id);
+
+    console.log('[Tree] Collecting remaining dropped items');
+
+    await collectDrops(bot.entity.position.clone(), id);
+
+    check(id);
+
+    if (bot.food >= 18) {
+      await replantTree(finishedTree, id);
+
+      check(id);
+    }
+  }
 
   console.log('[Tree] Finished tree harvesting attempt');
 
