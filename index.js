@@ -1615,7 +1615,7 @@ async function exploreForest(id) {
 
           check(id);
 
-          await WAIT(2000);
+          await WAIT(500);
 
           check(id);
 
