@@ -66,6 +66,7 @@ function makeSession(
   };
   const move = new Movements(bot);
   move.canDig = false;
+  move.allowSprinting = true;
   move.allow1by1towers = false;
   move.allowParkour = false;
   move.allowFreeMotion = false;
