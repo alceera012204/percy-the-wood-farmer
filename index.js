@@ -711,6 +711,7 @@ if (currentTree.logs.length === 0) {
     bot.entity.position.distanceTo(b)
   );
 }
+  function chestPositions() {
     const explicit = config.farm['storage-chests'] || [];
     const keys = new Set(explicit.map(keyOf));
     if (!explicit.length && !config.farm['use-nearby-chests']) return [];
