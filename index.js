@@ -932,6 +932,134 @@ if (active) active.name = 'Storage';
       shield = true;
     }
   }
+  let nextSupply = 0;
+
+function scaffoldCount() {
+  return items()
+    .filter(i => SCAFFOLD_BLOCKS.includes(i.name))
+    .reduce((sum, i) => sum + i.count, 0);
+}
+
+async function retrieveSupplies(id, kind) {
+  check(id);
+
+  if (placedScaffolds.size > 0) {
+    if (!(await cleanupScaffolds(id))) {
+      return false;
+    }
+  }
+
+  // Only withdraw from explicitly authorized chests.
+  const authorized = new Set(
+    (config.farm['storage-chests'] || []).map(keyOf)
+  );
+
+  if (!authorized.size) return false;
+
+  const positions = chestPositions()
+    .filter(p => authorized.has(keyOf(p)))
+    .slice(0, 4);
+
+  for (const p of positions) {
+    check(id);
+
+    try {
+      await travel(p, id, 2);
+      check(id);
+
+      const block = bot.blockAt(p);
+
+      if (!storageInside(p) ||
+          !['chest', 'trapped_chest'].includes(block?.name)) {
+        continue;
+      }
+
+      const chest = await bot.openContainer(block);
+      container = chest;
+
+      try {
+        check(id);
+
+        const contents = chest.containerItems();
+
+        let item;
+        let amount;
+
+        if (kind === 'food') {
+          item = chooseFood(
+            contents,
+            bot.registry,
+            bot.food,
+            0
+          );
+
+          if (!item) continue;
+
+          amount = Math.min(
+            item.count,
+            Math.max(
+              0,
+              options.foodReserve -
+              total(items(), item.name)
+            )
+          );
+
+        } else {
+          for (const name of SCAFFOLD_BLOCKS) {
+            item = contents.find(i => i.name === name);
+
+            if (item) break;
+          }
+
+          if (!item) continue;
+
+          amount = Math.min(
+            item.count,
+            Math.max(
+              0,
+              scaffoldOptions.reserve - scaffoldCount()
+            )
+          );
+        }
+
+        if (amount <= 0) continue;
+
+        await chest.withdraw(
+          item.type,
+          item.metadata ?? null,
+          amount
+        );
+
+        check(id);
+
+        console.log(
+          '[Supply] Retrieved ' +
+          amount + ' ' + item.name
+        );
+
+        return true;
+
+      } finally {
+        try { chest.close(); } catch {}
+
+        if (container === chest) {
+          container = null;
+        }
+      }
+
+    } catch (err) {
+      if (err.message === CANCEL) throw err;
+
+      defer(p);
+
+      console.log(
+        '[Supply] Chest skipped: ' + err.message
+      );
+    }
+  }
+
+  return false;
+}
   async function eat(id) {
     check(id);
     const food = chooseFood(items(), bot.registry, bot.food, options.seedReserve);
