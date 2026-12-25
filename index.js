@@ -608,6 +608,91 @@ check(id);
 
   return true;
 }
+  async function clearTreeLeaves(tree, id) {
+  check(id);
+
+  if (!tree?.originalLogs?.length) return;
+
+  // Do not clear leaves if original logs remain.
+  if (tree.originalLogs.some(p =>
+    bot.blockAt(p)?.name === tree.name
+  )) return;
+
+  const leaves = bot.findBlocks({
+    point: tree.origin,
+    matching: b => isNaturalLeaf(b, tree.name),
+    maxDistance: 32,
+    count: 512
+  }).filter(p =>
+    treeInside(p) &&
+    tree.originalLogs.some(log =>
+      log.distanceTo(p) <= 4
+    )
+  );
+
+  let cleared = 0;
+
+  for (const p of leaves) {
+    check(id);
+
+    if (cleared >= 32 ||
+        bot.food < 18 ||
+        bot.inventory.emptySlotCount() <= options.freeSlots) {
+      break;
+    }
+
+    let block = bot.blockAt(p);
+
+    if (!isNaturalLeaf(block, tree.name)) continue;
+
+    // Only clear leaves disconnected from logs.
+    if (Number(block.getProperties?.()?.distance) !== 7) {
+      continue;
+    }
+
+    try {
+      if (!bot.canDigBlock(block)) {
+        await travel(p, id, 3, false, 5000);
+      }
+
+      check(id);
+
+      if (bot.heldItem) {
+        await bot.unequip('hand');
+      }
+
+      check(id);
+
+      if (bot.heldItem) continue;
+
+      block = bot.blockAt(p);
+
+      if (!treeInside(p) ||
+          !isNaturalLeaf(block, tree.name) ||
+          Number(block.getProperties?.()?.distance) !== 7 ||
+          !bot.canDigBlock(block)) {
+        continue;
+      }
+
+      await bot.dig(block, true);
+
+      check(id);
+
+      if (isAir(bot.blockAt(p))) {
+        cleared++;
+      }
+
+      await WAIT(250);
+
+    } catch (err) {
+      if (err.message === CANCEL) throw err;
+    }
+  }
+
+  console.log('[Leaves] Cleared ' + cleared + ' leaves');
+
+  await collectDrops(bot.entity.position.clone(), id);
+}
   async function harvestTree(id) {
   check(id);
 
