@@ -174,6 +174,19 @@ function makeSession(
     }
   }
   function chestPositions() {
+  function findTreeCandidates() {
+  return bot.findBlocks({
+    matching: b => isTreeLog(b),
+    maxDistance: options.scanRadius,
+    count: 256
+  }).filter(p =>
+    treeInside(p) &&
+    available(p)
+  ).sort((a, b) =>
+    bot.entity.position.distanceTo(a) -
+    bot.entity.position.distanceTo(b)
+  );
+}
     const explicit = config.farm['storage-chests'] || [];
     const keys = new Set(explicit.map(keyOf));
     if (!explicit.length && !config.farm['use-nearby-chests']) return [];
