@@ -45,6 +45,7 @@ function makeSession(
   mode = { afk: false }
 ) {
   const home = config.home;
+  if (!mode.workMode) mode.workMode = 'trees';
   let alive = true, active = null, generation = 0, nextFarm = 0;
   let bedRequest = null;
   let nextCrouch = 0;
