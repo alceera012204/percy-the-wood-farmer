@@ -693,6 +693,157 @@ check(id);
 
   await collectDrops(bot.entity.position.clone(), id);
 }
+  async function replantTree(tree, id) {
+  check(id);
+
+  if (!tree?.origin) return false;
+
+  const species = tree.name.replace(/_log$/, '');
+
+  const saplingName = species === 'mangrove'
+    ? 'mangrove_propagule'
+    : species + '_sapling';
+
+  const largeTree = [
+    'dark_oak',
+    'pale_oak'
+  ].includes(species);
+
+  const required = largeTree ? 4 : 1;
+
+  if (total(items(), saplingName) < required) {
+    return false;
+  }
+
+  const grounds = bot.findBlocks({
+    point: tree.origin,
+    matching: b =>
+      ['grass_block', 'dirt'].includes(b.name),
+    maxDistance: 20,
+    count: 4096
+  });
+
+  const candidates = grounds.filter(p => {
+    const distance = Math.hypot(
+      p.x - tree.origin.x,
+      p.z - tree.origin.z
+    );
+
+    return distance >= 8 &&
+           distance <= 16 &&
+           Math.abs(p.y - tree.origin.y) <= 3 &&
+           treeInside(p);
+  }).sort((a, b) =>
+    bot.entity.position.distanceTo(a) -
+    bot.entity.position.distanceTo(b)
+  );
+
+  function suitable(p) {
+    if (!treeInside(p)) return false;
+
+    if (!['grass_block', 'dirt'].includes(
+      bot.blockAt(p)?.name
+    )) return false;
+
+    // Require open space around and above the site.
+    for (let x = -3; x <= 3; x++) {
+      for (let z = -3; z <= 3; z++) {
+        for (let y = 1; y <= 10; y++) {
+          const target = p.offset(x, y, z);
+
+          if (!treeInside(target) ||
+              !isAir(bot.blockAt(target))) {
+            return false;
+          }
+        }
+      }
+    }
+
+    return true;
+  }
+
+  for (const p of candidates.slice(0, 64)) {
+    check(id);
+
+    const plots = largeTree
+      ? [
+          p,
+          p.offset(1, 0, 0),
+          p.offset(0, 0, 1),
+          p.offset(1, 0, 1)
+        ]
+      : [p];
+
+    if (!plots.every(suitable)) continue;
+
+    try {
+      await travel(p.offset(0, 1, 0), id, 3, false, 6000);
+
+      check(id);
+
+      if (!plots.every(suitable)) continue;
+
+      let plantedCount = 0;
+
+      for (const plot of plots) {
+        check(id);
+
+        const sapling = items().find(
+          i => i.name === saplingName
+        );
+
+        if (!sapling) break;
+
+        const ground = bot.blockAt(plot);
+        const above = bot.blockAt(plot.offset(0, 1, 0));
+
+        if (!treeInside(plot) ||
+            !treeInside(plot.offset(0, 1, 0)) ||
+            !['grass_block', 'dirt'].includes(ground?.name) ||
+            !isAir(above)) {
+          break;
+        }
+
+        await bot.equip(sapling, 'hand');
+
+        check(id);
+
+        await bot.placeBlock(
+          ground,
+          plot.offset(0, 1, 0).minus(plot)
+        );
+
+        check(id);
+
+        if (bot.blockAt(plot.offset(0, 1, 0))?.name
+            !== saplingName) {
+          break;
+        }
+
+        plantedCount++;
+
+        await WAIT(300);
+      }
+
+      console.log(
+        '[Replant] Planted ' + plantedCount +
+        ' ' + saplingName
+      );
+
+      return plantedCount === required;
+
+    } catch (err) {
+      if (err.message === CANCEL) throw err;
+
+      // Avoid creating multiple incomplete planting sites.
+      return false;
+    }
+  }
+
+  console.log('[Replant] No suitable planting location');
+
+  return false;
+}
   async function harvestTree(id) {
   check(id);
 
