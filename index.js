@@ -90,7 +90,8 @@ function makeSession(
   const treeInside = p =>
   inside(p) &&
   Math.hypot(p.x - home.x, p.z - home.z) >
-    options.protectHomeRadius;
+    options.protectHomeRadius &&
+  Math.hypot(p.x - 868, p.z - 1282) > 8;
   const storageInside = p => correctDimension() && inArea(p, home, options.storageRadius, options.height);
   const ready = () => alive && bot.entity?.position && bot.health > 0;
   const items = () => bot.inventory.items();
