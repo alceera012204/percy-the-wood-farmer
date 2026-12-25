@@ -267,7 +267,27 @@ function makeSession(
     attempted.add(drop.id);
 
     try {
+      if (drop.position.y > bot.entity.position.y + 1) {
+  await clearDropObstruction(drop, id);
+}
+
+check(id);
+
+if (!bot.entities[drop.id]) continue;
+
+try {
+  await travel(drop.position, id, 0, false, 4000);
+} catch (err) {
+  if (err.message === CANCEL) throw err;
+
+  if (await clearDropObstruction(drop, id)) {
+    check(id);
+
+    if (bot.entities[drop.id]) {
       await travel(drop.position, id, 0, false, 4000);
+    }
+  }
+}
 
       check(id);
 
