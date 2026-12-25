@@ -1,6 +1,5 @@
 'use strict';
 
-
 const TREE_TYPES = Object.freeze({
   oak_log: 'oak_leaves',
   spruce_log: 'spruce_leaves',
@@ -82,7 +81,7 @@ const inArea = (p, home, radius, height) => !!p &&
 const total = (items, name) => items.filter(i => i.name === name).reduce((s, i) => s + i.count, 0);
 const reserve = (name, cfg) => {
   if (name.endsWith('_sapling') ||
-      name === 'mangrove_propagule') {
+    name === 'mangrove_propagule') {
     return 8;
   }
 
@@ -105,7 +104,7 @@ function chooseFood(items, registry, hunger, seedReserve) {
   }
 }
 function bestWeapon(items) {
-  return items.filter(i => /_(sword|axe)$/.test(i.name)).sort((a,b) =>
+  return items.filter(i => /_(sword|axe)$/.test(i.name)).sort((a, b) =>
     Number(b.name.endsWith('_sword')) - Number(a.name.endsWith('_sword')) ||
     (materialRank[b.name.split('_')[0]] || 0) - (materialRank[a.name.split('_')[0]] || 0) ||
     (a.durabilityUsed || 0) - (b.durabilityUsed || 0))[0];

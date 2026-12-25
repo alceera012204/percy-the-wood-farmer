@@ -59,10 +59,10 @@ function makeSession(
   let currentTree = null;
   const placedScaffolds = new Map();
   const scaffoldOptions = {
-  enabled: true,
-  maxHeight: 32,
-  reserve: 64,
-  cleanup: true
+    enabled: true,
+    maxHeight: 32,
+    reserve: 64,
+    cleanup: true
   };
   const move = new Movements(bot);
   move.canDig = false;
@@ -90,38 +90,40 @@ function makeSession(
   const correctDimension = () => dimensionName(bot.game?.dimension) === dimensionName(home.dimension);
   const inside = p => correctDimension() && inArea(p, home, options.radius, options.height);
   const treeInside = p =>
-  inside(p) &&
-  Math.hypot(p.x - home.x, p.z - home.z) >
+    inside(p) &&
+    Math.hypot(p.x - home.x, p.z - home.z) >
     options.protectHomeRadius &&
-  Math.hypot(p.x - 868, p.z - 1282) > 8;
+    Math.hypot(p.x - 868, p.z - 1282) > 8;
   const storageInside = p => correctDimension() && inArea(p, home, options.storageRadius, options.height);
   const ready = () => alive && bot.entity?.position && bot.health > 0;
   const items = () => bot.inventory.items();
   const within = (p, n) => bot.entity.position.distanceTo(p) <= n;
+
+  // --- Task safety and movement ---
   function eligibleThreats() {
     if (!config.defense.enabled || !ready()) return [];
     return Object.values(bot.entities || {}).filter(e => e?.position && e.isValid !== false &&
       ['mob', 'hostile'].includes(e.type) && HOSTILES.has(e.name) && within(e.position, options.threatRange))
-      .sort((a,b) => bot.entity.position.distanceTo(a.position) - bot.entity.position.distanceTo(b.position));
+      .sort((a, b) => bot.entity.position.distanceTo(a.position) - bot.entity.position.distanceTo(b.position));
   }
   function check(id, defend = false) {
     if (!ready() || id !== generation || (!defend && (!correctDimension() || eligibleThreats().length))) throw new Error(CANCEL);
   }
   function lowerShield() {
     if (!shield) return;
-    try { bot.deactivateItem(); } catch {}
+    try { bot.deactivateItem(); } catch { }
     shield = false;
   }
   function stopMotion() {
-    try { bot.pathfinder.setGoal(null); } catch {}
-    try { Promise.resolve(bot.stopDigging()).catch(() => {}); } catch {}
-    try { bot.clearControlStates(); } catch {}
+    try { bot.pathfinder.setGoal(null); } catch { }
+    try { Promise.resolve(bot.stopDigging()).catch(() => { }); } catch { }
+    try { bot.clearControlStates(); } catch { }
   }
   function interrupt() {
     generation++;
     stopMotion();
     if (container) {
-      try { container.close(); } catch {}
+      try { container.close(); } catch { }
       container = null;
     }
     lowerShield();
@@ -167,1158 +169,1169 @@ function makeSession(
       if (bot.pathfinder.goal === goal) bot.pathfinder.setGoal(null);
     }
   }
+
+  // --- Dropped item collection ---
   async function clearDropObstruction(drop, id) {
-  check(id);
-
-  if (!currentTree?.originalLogs?.length) return false;
-
-  const target = drop.position.floored();
-
-  for (let y = -1; y <= 1; y++) {
     check(id);
 
-    const p = target.offset(0, y, 0);
+    if (!currentTree?.originalLogs?.length) return false;
 
-    if (!treeInside(p)) continue;
+    const target = drop.position.floored();
 
-    const block = bot.blockAt(p);
+    for (let y = -1; y <= 1; y++) {
+      check(id);
 
-    if (!block || !bot.canDigBlock(block)) continue;
+      const p = target.offset(0, y, 0);
 
-    const isOwnedLog =
-      block.name === currentTree.name &&
-      currentTree.originalLogs.some(log =>
-        keyOf(log) === keyOf(p)
-      );
+      if (!treeInside(p)) continue;
 
-    const isOwnedLeaf =
-      isNaturalLeaf(block, currentTree.name) &&
-      Number(block.getProperties?.()?.distance) === 7 &&
-      currentTree.originalLogs.some(log =>
-        log.distanceTo(p) <= 4
-      );
+      const block = bot.blockAt(p);
 
-    if (!isOwnedLog && !isOwnedLeaf) continue;
+      if (!block || !bot.canDigBlock(block)) continue;
 
-    if (isOwnedLeaf) {
-      if (bot.heldItem) {
-        await bot.unequip('hand');
-      }
+      const isOwnedLog =
+        block.name === currentTree.name &&
+        currentTree.originalLogs.some(log =>
+          keyOf(log) === keyOf(p)
+        );
 
-      if (bot.heldItem) continue;
-    } else {
-      const axe = bestAxe(items());
+      const isOwnedLeaf =
+        isNaturalLeaf(block, currentTree.name) &&
+        Number(block.getProperties?.()?.distance) === 7 &&
+        currentTree.originalLogs.some(log =>
+          log.distanceTo(p) <= 4
+        );
 
-      if (axe) await bot.equip(axe, 'hand');
-    }
+      if (!isOwnedLog && !isOwnedLeaf) continue;
 
-    check(id);
-
-    await bot.dig(block, true);
-
-    check(id);
-
-    console.log('[Collection] Cleared ' + block.name);
-
-    await WAIT(200);
-
-    return true;
-  }
-
-  return false;
-}
-  async function collectDrops(p, id) {
-    const attempted = new Set();
-
-  for (let j = 0; j < 16; j++) {
-    check(id);
-
-    if (bot.inventory.emptySlotCount() <= options.freeSlots) {
-      break;
-    }
-
-    const drop = Object.values(bot.entities || {})
-      .filter(e => {
-        if (e?.name !== 'item' ||
-            !e.position ||
-            attempted.has(e.id) ||
-            !inside(e.position) ||
-            e.position.distanceTo(p) > 16 ||
-            !within(e.position, 16)) {
-          return false;
+      if (isOwnedLeaf) {
+        if (bot.heldItem) {
+          await bot.unequip('hand');
         }
 
-        try {
-          const name = e.getDroppedItem()?.name;
-
-          return FARM_ITEMS.has(name) ||
-                 SCAFFOLD_BLOCKS.includes(name);
-        } catch {
-          return false;
-        }
-      })
-      .sort((a, b) =>
-        bot.entity.position.distanceTo(a.position) -
-        bot.entity.position.distanceTo(b.position)
-      )[0];
-
-    if (!drop) break;
-
-    attempted.add(drop.id);
-
-    try {
-      if (drop.position.y > bot.entity.position.y + 1) {
-  await clearDropObstruction(drop, id);
-}
-
-check(id);
-
-if (!bot.entities[drop.id]) continue;
-
-try {
-  await travel(drop.position, id, 0, false, 4000);
-} catch (err) {
-  if (err.message === CANCEL) throw err;
-
-  if (await clearDropObstruction(drop, id)) {
-    check(id);
-
-    if (bot.entities[drop.id]) {
-      await travel(drop.position, id, 0, false, 4000);
-    }
-  }
-}
-
-      check(id);
-
-      await WAIT(500);
-
-      if (!bot.entities[drop.id]) {
-        console.log('[Collection] Dropped item recovered');
-      }
-    } catch (err) {
-      if (err.message === CANCEL) throw err;
-    }
-  }
-}
-  function findNaturalTree() {
-  const candidates = findTreeCandidates();
-  const rejected = new Set();
-
-  for (const p of candidates) {
-    if (rejected.has(keyOf(p))) continue;
-
-    const tree = inspectTree(p);
-
-    if (tree) {
-      return tree;
-    }
-
-    rejected.add(keyOf(p));
-    defer(p, 60000);
-  }
-
-  return null;
-}
-  function getScaffoldItem() {
-  for (const name of SCAFFOLD_BLOCKS) {
-    const item = items().find(i => i.name === name);
-
-    if (item) return item;
-  }
-
-  return null;
-}
-  async function scaffoldUp(id) {
-  check(id);
-
-  if (!scaffoldOptions.enabled) return false;
-  if (!bot.entity.onGround) return false;
-  if (placedScaffolds.size >= scaffoldOptions.maxHeight) {
-    return false;
-  }
-
-  const material = getScaffoldItem();
-
-  if (!material) {
-    idleReason = 'No scaffolding materials available';
-    return false;
-  }
-
-  const feet = bot.entity.position.floored();
-  const below = bot.blockAt(feet.offset(0, -1, 0));
-  const target = bot.blockAt(feet);
-  const head = bot.blockAt(feet.offset(0, 1, 0));
-  const above = bot.blockAt(feet.offset(0, 2, 0));
-
-  if (!treeInside(feet)) return false;
-
-  if (!below || below.boundingBox !== 'block') {
-    return false;
-  }
-
-  if (!target || !head || !above ||
-      !isAir(target) || !isAir(head) || !isAir(above)) {
-    return false;
-  }
-
-  await bot.equip(material, 'hand');
-
-  check(id);
-
-  try {
-    bot.setControlState('jump', true);
-
-    for (let attempt = 0; attempt < 20; attempt++) {
-      await WAIT(50);
-
-      check(id);
-
-      if (bot.entity.position.y >= feet.y + 1.05) {
-        break;
-      }
-    }
-
-    if (bot.entity.position.y < feet.y + 1.05) {
-      return false;
-    }
-
-    if (!isAir(bot.blockAt(feet))) return false;
-
-    await bot.placeBlock(
-      below,
-      feet.offset(0, 1, 0).minus(feet)
-    );
-
-    const placed = bot.blockAt(feet);
-
-    if (placed?.name !== material.name) {
-      return false;
-    }
-
-    placedScaffolds.set(keyOf(feet), {
-      position: feet.clone(),
-      name: material.name
-    });
-
-    console.log(
-      '[Scaffold] Placed ' + material.name +
-      ' at ' + keyOf(feet)
-    );
-
-    return true;
-
-  } finally {
-    bot.setControlState('jump', false);
-  }
-}
-  async function climbForLog(p, id) {
-  check(id);
-
-  if (!scaffoldOptions.enabled) return false;
-  if (!treeInside(p)) return false;
-
-  const pos = bot.entity.position;
-
-  const horizontalDistance = Math.hypot(
-    p.x + 0.5 - pos.x,
-    p.z + 0.5 - pos.z
-  );
-
-  if (horizontalDistance > 3) return false;
-
-  for (let step = 0;
-       step < scaffoldOptions.maxHeight;
-       step++) {
-
-    check(id);
-
-    const target = bot.blockAt(p);
-
-    if (!isTreeLog(target)) return false;
-
-    if (bot.canDigBlock(target)) {
-      return true;
-    }
-
-    if (p.y <= bot.entity.position.y) {
-      return false;
-    }
-
-    if (!(await scaffoldUp(id))) {
-      return false;
-    }
-
-    await WAIT(600);
-  }
-
-  return false;
-}
-  async function descendScaffold(id) {
-  check(id);
-
-  while (placedScaffolds.size > 0) {
-    check(id);
-
-    const feet = bot.entity.position.floored();
-    const below = feet.offset(0, -1, 0);
-    const key = keyOf(below);
-
-    const record = placedScaffolds.get(key);
-
-    if (!record) break;
-
-    const block = bot.blockAt(below);
-    const landing = bot.blockAt(below.offset(0, -1, 0));
-
-    if (!block || block.name !== record.name) {
-      placedScaffolds.delete(key);
-      break;
-    }
-
-    if (!landing || landing.boundingBox !== 'block') {
-      idleReason = 'Scaffold descent blocked';
-      return false;
-    }
-
-    if (!bot.entity.onGround) return false;
-    if (!bot.canDigBlock(block)) return false;
-
-    const shovel = items().find(
-  i => i.name.endsWith('_shovel')
-);
-
-const pickaxe = items().find(
-  i => i.name.endsWith('_pickaxe')
-);
-
-const tool = ['dirt', 'coarse_dirt'].includes(block.name)
-  ? shovel
-  : pickaxe;
-
-if (tool) {
-  await bot.equip(tool, 'hand');
-  check(id);
-}
-    await bot.dig(block, true);
-
-    if (!isAir(bot.blockAt(below))) {
-      return false;
-    }
-
-    placedScaffolds.delete(key);
-
-    console.log('[Scaffold] Removed ' + key);
-
-    await WAIT(700);
-
-    check(id);
-  }
-
-  return placedScaffolds.size === 0;
-}
-  async function cleanupScaffolds(id) {
-  check(id);
-
-  if (!scaffoldOptions.cleanup) return false;
-
-  await descendScaffold(id);
-
-check(id);
-
-const supportingBlock = bot.entity.position
-  .floored().offset(0, -1, 0);
-
-if (placedScaffolds.has(keyOf(supportingBlock))) {
-  return false;
-}
-
-  const remaining = [...placedScaffolds.values()]
-    .sort((a, b) => b.position.y - a.position.y);
-
-  for (const record of remaining) {
-    check(id);
-
-    const p = record.position;
-    const key = keyOf(p);
-    const block = bot.blockAt(p);
-
-    if (!block) continue;
-
-    if (block.name !== record.name) {
-      placedScaffolds.delete(key);
-      continue;
-    }
-
-    if (!treeInside(p)) continue;
-    if (!bot.canDigBlock(block)) continue;
-
-    const below = bot.entity.position
-      .floored().offset(0, -1, 0);
-
-    if (keyOf(below) === key) continue;
-
-    await bot.dig(block, true);
-
-    if (isAir(bot.blockAt(p))) {
-      placedScaffolds.delete(key);
-
-      console.log('[Scaffold] Cleaned ' + key);
-    }
-
-    await WAIT(300);
-  }
-
-  return placedScaffolds.size === 0;
-}
-  async function approachLog(p, id) {
-  check(id);
-
-  const block = bot.blockAt(p);
-
-  if (!isTreeLog(block) || !treeInside(p)) {
-    return false;
-  }
-
-  if (bot.canDigBlock(block)) {
-    return true;
-  }
-
-  if (placedScaffolds.size > 0) {
-  const cleaned = await cleanupScaffolds(id);
-
-  check(id);
-
-  if (!cleaned) return false;
-}
-
-  for (const reach of [3, 2, 1]) {
-    check(id);
-
-    try {
-      await travel(p, id, reach, false, 6000);
-
-      check(id);
-
-      const target = bot.blockAt(p);
-
-      if (isTreeLog(target) &&
-          treeInside(p) &&
-          bot.canDigBlock(target)) {
-        return true;
-      }
-    } catch (err) {
-      if (err.message === CANCEL) throw err;
-    }
-  }
-
-    check(id);
-
-  if (scaffoldOptions.enabled && getScaffoldItem()) {
-  const base = currentTree?.logs
-    .slice()
-    .sort((a, b) => a.y - b.y)[0];
-
-  if (base) {
-    try {
-      await travel(base, id, 2, false, 10000);
-      check(id);
-    } catch (err) {
-      if (err.message === CANCEL) throw err;
-    }
-  }
-
-  return await climbForLog(p, id);
-}
-
-  return false;
-}
-  async function harvestLog(p, logName, id) {
-  check(id);
-
-  if (!treeInside(p)) return false;
-
-  let block = bot.blockAt(p);
-
-  if (block?.name !== logName) return false;
-
-  if (!(await approachLog(p, id))) {
-  return false;
-}
-
-check(id);
-
-  const axe = bestAxe(items());
-
-  if (axe) {
-    await bot.equip(axe, 'hand');
-    check(id);
-  } else if (bot.heldItem) {
-    await bot.unequip('hand');
-    check(id);
-  }
-
-  block = bot.blockAt(p);
-
-  if (!treeInside(p) ||
-      block?.name !== logName ||
-      !bot.canDigBlock(block)) {
-    return false;
-  }
-
-  await bot.dig(block, true);
-
-  check(id);
-
-  if (bot.blockAt(p)?.name === logName) {
-    return false;
-  }
-
-  harvested++;
-
-  console.log('[Tree] Harvested ' + logName);
-
-  await WAIT(500);
-
-  try {
-    if (placedScaffolds.size === 0) {
-  await collectDrops(p, id);
-}
-  } catch (err) {
-    if (err.message === CANCEL) throw err;
-  }
-
-  return true;
-}
-  async function clearTreeLeaves(tree, id) {
-  check(id);
-
-  if (!tree?.originalLogs?.length) return;
-
-  // Do not clear leaves if original logs remain.
-  if (tree.originalLogs.some(p =>
-    bot.blockAt(p)?.name === tree.name
-  )) return;
-
-  const leaves = bot.findBlocks({
-    point: tree.origin,
-    matching: b => isNaturalLeaf(b, tree.name),
-    maxDistance: 32,
-    count: 512
-  }).filter(p =>
-    treeInside(p) &&
-    tree.originalLogs.some(log =>
-      log.distanceTo(p) <= 4
-    )
-  );
-
-  let cleared = 0;
-
-  for (const p of leaves) {
-    check(id);
-
-    if (cleared >= 128 ||
-        bot.food < 18 ||
-        bot.inventory.emptySlotCount() <= options.freeSlots) {
-      break;
-    }
-
-    let block = bot.blockAt(p);
-
-    if (!isNaturalLeaf(block, tree.name)) continue;
-
-    // Only clear leaves disconnected from logs.
-    if (Number(block.getProperties?.()?.distance) !== 7) {
-      continue;
-    }
-
-    try {
-      if (!bot.canDigBlock(block)) {
-  try {
-    await travel(p, id, 3, false, 5000);
-  } catch (err) {
-    if (err.message === CANCEL) throw err;
-  }
-
-  check(id);
-
-  block = bot.blockAt(p);
-
-  if (!isNaturalLeaf(block, tree.name)) continue;
-
-  if (!bot.canDigBlock(block)) {
-    await climbForLog(p, id);
-  }
-
-  check(id);
-
-  block = bot.blockAt(p);
-
-  if (!block || !bot.canDigBlock(block)) continue;
-}
-
-      check(id);
-
-      if (bot.heldItem) {
-        await bot.unequip('hand');
+        if (bot.heldItem) continue;
+      } else {
+        const axe = bestAxe(items());
+
+        if (axe) await bot.equip(axe, 'hand');
       }
 
       check(id);
-
-      if (bot.heldItem) continue;
-
-      block = bot.blockAt(p);
-
-      if (!treeInside(p) ||
-          !isNaturalLeaf(block, tree.name) ||
-          Number(block.getProperties?.()?.distance) !== 7 ||
-          !bot.canDigBlock(block)) {
-        continue;
-      }
 
       await bot.dig(block, true);
 
       check(id);
 
-      if (isAir(bot.blockAt(p))) {
-        cleared++;
+      console.log('[Collection] Cleared ' + block.name);
+
+      await WAIT(200);
+
+      return true;
+    }
+
+    return false;
+  }
+  async function collectDrops(p, id) {
+    const attempted = new Set();
+
+    for (let j = 0; j < 16; j++) {
+      check(id);
+
+      if (bot.inventory.emptySlotCount() <= options.freeSlots) {
+        break;
       }
 
-      await WAIT(100);
+      const drop = Object.values(bot.entities || {})
+        .filter(e => {
+          if (e?.name !== 'item' ||
+            !e.position ||
+            attempted.has(e.id) ||
+            !inside(e.position) ||
+            e.position.distanceTo(p) > 16 ||
+            !within(e.position, 16)) {
+            return false;
+          }
 
-    } catch (err) {
-      if (err.message === CANCEL) throw err;
+          try {
+            const name = e.getDroppedItem()?.name;
+
+            return FARM_ITEMS.has(name) ||
+              SCAFFOLD_BLOCKS.includes(name);
+          } catch {
+            return false;
+          }
+        })
+        .sort((a, b) =>
+          bot.entity.position.distanceTo(a.position) -
+          bot.entity.position.distanceTo(b.position)
+        )[0];
+
+      if (!drop) break;
+
+      attempted.add(drop.id);
+
+      try {
+        if (drop.position.y > bot.entity.position.y + 1) {
+          await clearDropObstruction(drop, id);
+        }
+
+        check(id);
+
+        if (!bot.entities[drop.id]) continue;
+
+        try {
+          await travel(drop.position, id, 0, false, 4000);
+        } catch (err) {
+          if (err.message === CANCEL) throw err;
+
+          if (await clearDropObstruction(drop, id)) {
+            check(id);
+
+            if (bot.entities[drop.id]) {
+              await travel(drop.position, id, 0, false, 4000);
+            }
+          }
+        }
+
+        check(id);
+
+        await WAIT(500);
+
+        if (!bot.entities[drop.id]) {
+          console.log('[Collection] Dropped item recovered');
+        }
+      } catch (err) {
+        if (err.message === CANCEL) throw err;
+      }
     }
   }
 
-  console.log('[Leaves] Cleared ' + cleared + ' leaves');
+  // --- Tree discovery and scaffolding ---
+  function findNaturalTree() {
+    const candidates = findTreeCandidates();
+    const rejected = new Set();
 
-if (placedScaffolds.size > 0) {
-  const cleaned = await cleanupScaffolds(id);
+    for (const p of candidates) {
+      if (rejected.has(keyOf(p))) continue;
 
-  check(id);
+      const tree = inspectTree(p);
 
-  if (!cleaned) return;
-}
+      if (tree) {
+        return tree;
+      }
 
-  await collectDrops(bot.entity.position.clone(), id);
-}
-  async function replantTree(tree, id) {
-  check(id);
+      rejected.add(keyOf(p));
+      defer(p, 60000);
+    }
 
-  if (!tree?.origin) return false;
+    return null;
+  }
+  function getScaffoldItem() {
+    for (const name of SCAFFOLD_BLOCKS) {
+      const item = items().find(i => i.name === name);
 
-  const species = tree.name.replace(/_log$/, '');
+      if (item) return item;
+    }
 
-  const saplingName = species === 'mangrove'
-    ? 'mangrove_propagule'
-    : species + '_sapling';
+    return null;
+  }
+  async function scaffoldUp(id) {
+    check(id);
 
-  const largeTree = [
-    'dark_oak',
-    'pale_oak'
-  ].includes(species);
+    if (!scaffoldOptions.enabled) return false;
+    if (!bot.entity.onGround) return false;
+    if (placedScaffolds.size >= scaffoldOptions.maxHeight) {
+      return false;
+    }
 
-  const required = largeTree ? 4 : 1;
+    const material = getScaffoldItem();
 
-  if (total(items(), saplingName) < required) {
+    if (!material) {
+      idleReason = 'No scaffolding materials available';
+      return false;
+    }
+
+    const feet = bot.entity.position.floored();
+    const below = bot.blockAt(feet.offset(0, -1, 0));
+    const target = bot.blockAt(feet);
+    const head = bot.blockAt(feet.offset(0, 1, 0));
+    const above = bot.blockAt(feet.offset(0, 2, 0));
+
+    if (!treeInside(feet)) return false;
+
+    if (!below || below.boundingBox !== 'block') {
+      return false;
+    }
+
+    if (!target || !head || !above ||
+      !isAir(target) || !isAir(head) || !isAir(above)) {
+      return false;
+    }
+
+    await bot.equip(material, 'hand');
+
+    check(id);
+
+    try {
+      bot.setControlState('jump', true);
+
+      for (let attempt = 0; attempt < 20; attempt++) {
+        await WAIT(50);
+
+        check(id);
+
+        if (bot.entity.position.y >= feet.y + 1.05) {
+          break;
+        }
+      }
+
+      if (bot.entity.position.y < feet.y + 1.05) {
+        return false;
+      }
+
+      if (!isAir(bot.blockAt(feet))) return false;
+
+      await bot.placeBlock(
+        below,
+        feet.offset(0, 1, 0).minus(feet)
+      );
+
+      const placed = bot.blockAt(feet);
+
+      if (placed?.name !== material.name) {
+        return false;
+      }
+
+      placedScaffolds.set(keyOf(feet), {
+        position: feet.clone(),
+        name: material.name
+      });
+
+      console.log(
+        '[Scaffold] Placed ' + material.name +
+        ' at ' + keyOf(feet)
+      );
+
+      return true;
+
+    } finally {
+      bot.setControlState('jump', false);
+    }
+  }
+  async function climbForLog(p, id) {
+    check(id);
+
+    if (!scaffoldOptions.enabled) return false;
+    if (!treeInside(p)) return false;
+
+    const pos = bot.entity.position;
+
+    const horizontalDistance = Math.hypot(
+      p.x + 0.5 - pos.x,
+      p.z + 0.5 - pos.z
+    );
+
+    if (horizontalDistance > 3) return false;
+
+    for (let step = 0;
+      step < scaffoldOptions.maxHeight;
+      step++) {
+
+      check(id);
+
+      const target = bot.blockAt(p);
+
+      if (!isTreeLog(target)) return false;
+
+      if (bot.canDigBlock(target)) {
+        return true;
+      }
+
+      if (p.y <= bot.entity.position.y) {
+        return false;
+      }
+
+      if (!(await scaffoldUp(id))) {
+        return false;
+      }
+
+      await WAIT(600);
+    }
+
+    return false;
+  }
+  async function descendScaffold(id) {
+    check(id);
+
+    while (placedScaffolds.size > 0) {
+      check(id);
+
+      const feet = bot.entity.position.floored();
+      const below = feet.offset(0, -1, 0);
+      const key = keyOf(below);
+
+      const record = placedScaffolds.get(key);
+
+      if (!record) break;
+
+      const block = bot.blockAt(below);
+      const landing = bot.blockAt(below.offset(0, -1, 0));
+
+      if (!block || block.name !== record.name) {
+        placedScaffolds.delete(key);
+        break;
+      }
+
+      if (!landing || landing.boundingBox !== 'block') {
+        idleReason = 'Scaffold descent blocked';
+        return false;
+      }
+
+      if (!bot.entity.onGround) return false;
+      if (!bot.canDigBlock(block)) return false;
+
+      const shovel = items().find(
+        i => i.name.endsWith('_shovel')
+      );
+
+      const pickaxe = items().find(
+        i => i.name.endsWith('_pickaxe')
+      );
+
+      const tool = ['dirt', 'coarse_dirt'].includes(block.name)
+        ? shovel
+        : pickaxe;
+
+      if (tool) {
+        await bot.equip(tool, 'hand');
+        check(id);
+      }
+      await bot.dig(block, true);
+
+      if (!isAir(bot.blockAt(below))) {
+        return false;
+      }
+
+      placedScaffolds.delete(key);
+
+      console.log('[Scaffold] Removed ' + key);
+
+      await WAIT(700);
+
+      check(id);
+    }
+
+    return placedScaffolds.size === 0;
+  }
+  async function cleanupScaffolds(id) {
+    check(id);
+
+    if (!scaffoldOptions.cleanup) return false;
+
+    await descendScaffold(id);
+
+    check(id);
+
+    const supportingBlock = bot.entity.position
+      .floored().offset(0, -1, 0);
+
+    if (placedScaffolds.has(keyOf(supportingBlock))) {
+      return false;
+    }
+
+    const remaining = [...placedScaffolds.values()]
+      .sort((a, b) => b.position.y - a.position.y);
+
+    for (const record of remaining) {
+      check(id);
+
+      const p = record.position;
+      const key = keyOf(p);
+      const block = bot.blockAt(p);
+
+      if (!block) continue;
+
+      if (block.name !== record.name) {
+        placedScaffolds.delete(key);
+        continue;
+      }
+
+      if (!treeInside(p)) continue;
+      if (!bot.canDigBlock(block)) continue;
+
+      const below = bot.entity.position
+        .floored().offset(0, -1, 0);
+
+      if (keyOf(below) === key) continue;
+
+      await bot.dig(block, true);
+
+      if (isAir(bot.blockAt(p))) {
+        placedScaffolds.delete(key);
+
+        console.log('[Scaffold] Cleaned ' + key);
+      }
+
+      await WAIT(300);
+    }
+
+    return placedScaffolds.size === 0;
+  }
+  async function approachLog(p, id) {
+    check(id);
+
+    const block = bot.blockAt(p);
+
+    if (!isTreeLog(block) || !treeInside(p)) {
+      return false;
+    }
+
+    if (bot.canDigBlock(block)) {
+      return true;
+    }
+
+    if (placedScaffolds.size > 0) {
+      const cleaned = await cleanupScaffolds(id);
+
+      check(id);
+
+      if (!cleaned) return false;
+    }
+
+    for (const reach of [3, 2, 1]) {
+      check(id);
+
+      try {
+        await travel(p, id, reach, false, 6000);
+
+        check(id);
+
+        const target = bot.blockAt(p);
+
+        if (isTreeLog(target) &&
+          treeInside(p) &&
+          bot.canDigBlock(target)) {
+          return true;
+        }
+      } catch (err) {
+        if (err.message === CANCEL) throw err;
+      }
+    }
+
+    check(id);
+
+    if (scaffoldOptions.enabled && getScaffoldItem()) {
+      const base = currentTree?.logs
+        .slice()
+        .sort((a, b) => a.y - b.y)[0];
+
+      if (base) {
+        try {
+          await travel(base, id, 2, false, 10000);
+          check(id);
+        } catch (err) {
+          if (err.message === CANCEL) throw err;
+        }
+      }
+
+      return await climbForLog(p, id);
+    }
+
     return false;
   }
 
-  const grounds = bot.findBlocks({
-    point: tree.origin,
-    matching: b =>
-      ['grass_block', 'dirt'].includes(b.name),
-    maxDistance: 20,
-    count: 4096
-  });
+  // --- Tree harvesting and replanting ---
+  async function harvestLog(p, logName, id) {
+    check(id);
 
-  const candidates = grounds.filter(p => {
-    const distance = Math.hypot(
-      p.x - tree.origin.x,
-      p.z - tree.origin.z
-    );
-
-    return distance >= 8 &&
-           distance <= 16 &&
-           Math.abs(p.y - tree.origin.y) <= 3 &&
-           treeInside(p);
-  }).sort((a, b) =>
-    bot.entity.position.distanceTo(a) -
-    bot.entity.position.distanceTo(b)
-  );
-
-  function suitable(p) {
     if (!treeInside(p)) return false;
 
-    if (!['grass_block', 'dirt'].includes(
-      bot.blockAt(p)?.name
-    )) return false;
+    let block = bot.blockAt(p);
 
-    // Require open space around and above the site.
-    for (let x = -3; x <= 3; x++) {
-      for (let z = -3; z <= 3; z++) {
-        for (let y = 1; y <= 10; y++) {
-          const target = p.offset(x, y, z);
+    if (block?.name !== logName) return false;
 
-          if (!treeInside(target) ||
-              !isAir(bot.blockAt(target))) {
-            return false;
-          }
-        }
+    if (!(await approachLog(p, id))) {
+      return false;
+    }
+
+    check(id);
+
+    const axe = bestAxe(items());
+
+    if (axe) {
+      await bot.equip(axe, 'hand');
+      check(id);
+    } else if (bot.heldItem) {
+      await bot.unequip('hand');
+      check(id);
+    }
+
+    block = bot.blockAt(p);
+
+    if (!treeInside(p) ||
+      block?.name !== logName ||
+      !bot.canDigBlock(block)) {
+      return false;
+    }
+
+    await bot.dig(block, true);
+
+    check(id);
+
+    if (bot.blockAt(p)?.name === logName) {
+      return false;
+    }
+
+    harvested++;
+
+    console.log('[Tree] Harvested ' + logName);
+
+    await WAIT(500);
+
+    try {
+      if (placedScaffolds.size === 0) {
+        await collectDrops(p, id);
       }
+    } catch (err) {
+      if (err.message === CANCEL) throw err;
     }
 
     return true;
   }
-
-  for (const p of candidates.slice(0, 64)) {
+  async function clearTreeLeaves(tree, id) {
     check(id);
 
-    const plots = largeTree
-      ? [
+    if (!tree?.originalLogs?.length) return;
+
+    // Do not clear leaves if original logs remain.
+    if (tree.originalLogs.some(p =>
+      bot.blockAt(p)?.name === tree.name
+    )) return;
+
+    const leaves = bot.findBlocks({
+      point: tree.origin,
+      matching: b => isNaturalLeaf(b, tree.name),
+      maxDistance: 32,
+      count: 512
+    }).filter(p =>
+      treeInside(p) &&
+      tree.originalLogs.some(log =>
+        log.distanceTo(p) <= 4
+      )
+    );
+
+    let cleared = 0;
+
+    for (const p of leaves) {
+      check(id);
+
+      if (cleared >= 128 ||
+        bot.food < 18 ||
+        bot.inventory.emptySlotCount() <= options.freeSlots) {
+        break;
+      }
+
+      let block = bot.blockAt(p);
+
+      if (!isNaturalLeaf(block, tree.name)) continue;
+
+      // Only clear leaves disconnected from logs.
+      if (Number(block.getProperties?.()?.distance) !== 7) {
+        continue;
+      }
+
+      try {
+        if (!bot.canDigBlock(block)) {
+          try {
+            await travel(p, id, 3, false, 5000);
+          } catch (err) {
+            if (err.message === CANCEL) throw err;
+          }
+
+          check(id);
+
+          block = bot.blockAt(p);
+
+          if (!isNaturalLeaf(block, tree.name)) continue;
+
+          if (!bot.canDigBlock(block)) {
+            await climbForLog(p, id);
+          }
+
+          check(id);
+
+          block = bot.blockAt(p);
+
+          if (!block || !bot.canDigBlock(block)) continue;
+        }
+
+        check(id);
+
+        if (bot.heldItem) {
+          await bot.unequip('hand');
+        }
+
+        check(id);
+
+        if (bot.heldItem) continue;
+
+        block = bot.blockAt(p);
+
+        if (!treeInside(p) ||
+          !isNaturalLeaf(block, tree.name) ||
+          Number(block.getProperties?.()?.distance) !== 7 ||
+          !bot.canDigBlock(block)) {
+          continue;
+        }
+
+        await bot.dig(block, true);
+
+        check(id);
+
+        if (isAir(bot.blockAt(p))) {
+          cleared++;
+        }
+
+        await WAIT(100);
+
+      } catch (err) {
+        if (err.message === CANCEL) throw err;
+      }
+    }
+
+    console.log('[Leaves] Cleared ' + cleared + ' leaves');
+
+    if (placedScaffolds.size > 0) {
+      const cleaned = await cleanupScaffolds(id);
+
+      check(id);
+
+      if (!cleaned) return;
+    }
+
+    await collectDrops(bot.entity.position.clone(), id);
+  }
+  async function replantTree(tree, id) {
+    check(id);
+
+    if (!tree?.origin) return false;
+
+    const species = tree.name.replace(/_log$/, '');
+
+    const saplingName = species === 'mangrove'
+      ? 'mangrove_propagule'
+      : species + '_sapling';
+
+    const largeTree = [
+      'dark_oak',
+      'pale_oak'
+    ].includes(species);
+
+    const required = largeTree ? 4 : 1;
+
+    if (total(items(), saplingName) < required) {
+      return false;
+    }
+
+    const grounds = bot.findBlocks({
+      point: tree.origin,
+      matching: b =>
+        ['grass_block', 'dirt'].includes(b.name),
+      maxDistance: 20,
+      count: 4096
+    });
+
+    const candidates = grounds.filter(p => {
+      const distance = Math.hypot(
+        p.x - tree.origin.x,
+        p.z - tree.origin.z
+      );
+
+      return distance >= 8 &&
+        distance <= 16 &&
+        Math.abs(p.y - tree.origin.y) <= 3 &&
+        treeInside(p);
+    }).sort((a, b) =>
+      bot.entity.position.distanceTo(a) -
+      bot.entity.position.distanceTo(b)
+    );
+
+    function suitable(p) {
+      if (!treeInside(p)) return false;
+
+      if (!['grass_block', 'dirt'].includes(
+        bot.blockAt(p)?.name
+      )) return false;
+
+      // Require open space around and above the site.
+      for (let x = -3; x <= 3; x++) {
+        for (let z = -3; z <= 3; z++) {
+          for (let y = 1; y <= 10; y++) {
+            const target = p.offset(x, y, z);
+
+            if (!treeInside(target) ||
+              !isAir(bot.blockAt(target))) {
+              return false;
+            }
+          }
+        }
+      }
+
+      return true;
+    }
+
+    for (const p of candidates.slice(0, 64)) {
+      check(id);
+
+      const plots = largeTree
+        ? [
           p,
           p.offset(1, 0, 0),
           p.offset(0, 0, 1),
           p.offset(1, 0, 1)
         ]
-      : [p];
-
-    if (!plots.every(suitable)) continue;
-
-    try {
-      await travel(p.offset(0, 1, 0), id, 3, false, 6000);
-
-      check(id);
+        : [p];
 
       if (!plots.every(suitable)) continue;
 
-      let plantedCount = 0;
+      try {
+        await travel(p.offset(0, 1, 0), id, 3, false, 6000);
 
-      for (const plot of plots) {
         check(id);
 
-        const sapling = items().find(
-          i => i.name === saplingName
-        );
+        if (!plots.every(suitable)) continue;
 
-        if (!sapling) break;
+        let plantedCount = 0;
 
-        const ground = bot.blockAt(plot);
-        const above = bot.blockAt(plot.offset(0, 1, 0));
+        for (const plot of plots) {
+          check(id);
 
-        if (!treeInside(plot) ||
+          const sapling = items().find(
+            i => i.name === saplingName
+          );
+
+          if (!sapling) break;
+
+          const ground = bot.blockAt(plot);
+          const above = bot.blockAt(plot.offset(0, 1, 0));
+
+          if (!treeInside(plot) ||
             !treeInside(plot.offset(0, 1, 0)) ||
             !['grass_block', 'dirt'].includes(ground?.name) ||
             !isAir(above)) {
-          break;
+            break;
+          }
+
+          await bot.equip(sapling, 'hand');
+
+          check(id);
+
+          await bot.placeBlock(
+            ground,
+            plot.offset(0, 1, 0).minus(plot)
+          );
+
+          check(id);
+
+          if (bot.blockAt(plot.offset(0, 1, 0))?.name
+            !== saplingName) {
+            break;
+          }
+
+          plantedCount++;
+
+          await WAIT(150);
         }
 
-        await bot.equip(sapling, 'hand');
-
-        check(id);
-
-        await bot.placeBlock(
-          ground,
-          plot.offset(0, 1, 0).minus(plot)
+        console.log(
+          '[Replant] Planted ' + plantedCount +
+          ' ' + saplingName
         );
 
-        check(id);
+        return plantedCount === required;
 
-        if (bot.blockAt(plot.offset(0, 1, 0))?.name
-            !== saplingName) {
-          break;
-        }
+      } catch (err) {
+        if (err.message === CANCEL) throw err;
 
-        plantedCount++;
+        // Avoid creating multiple incomplete planting sites.
+        return false;
+      }
+    }
 
-        await WAIT(150);
+    console.log('[Replant] No suitable planting location');
+
+    return false;
+  }
+  async function harvestTree(id) {
+    check(id);
+
+    if (!currentTree) {
+      currentTree = findNaturalTree();
+
+      if (!currentTree) {
+        idleReason = 'No valid trees nearby';
+        return false;
       }
 
       console.log(
-        '[Replant] Planted ' + plantedCount +
-        ' ' + saplingName
+        '[Tree] Detected ' + currentTree.name +
+        ' with ' + currentTree.logs.length + ' logs'
       );
-
-      return plantedCount === required;
-
-    } catch (err) {
-      if (err.message === CANCEL) throw err;
-
-      // Avoid creating multiple incomplete planting sites.
-      return false;
-    }
-  }
-
-  console.log('[Replant] No suitable planting location');
-
-  return false;
-}
-  async function harvestTree(id) {
-  check(id);
-
-  if (!currentTree) {
-    currentTree = findNaturalTree();
-
-    if (!currentTree) {
-      idleReason = 'No valid trees nearby';
-      return false;
     }
 
-    console.log(
-      '[Tree] Detected ' + currentTree.name +
-      ' with ' + currentTree.logs.length + ' logs'
-    );
-  }
+    let batchCount = 0;
 
-  let batchCount = 0;
+    while (
+      currentTree.logs.length > 0 &&
+      batchCount < options.batch
+    ) {
+      check(id);
 
-  while (
-    currentTree.logs.length > 0 &&
-    batchCount < options.batch
-  ) {
-    check(id);
-
-    if (bot.food <= 6 ||
+      if (bot.food <= 6 ||
         bot.inventory.emptySlotCount() <= 1 ||
         (bot.food < 18 &&
-         chooseFood(items(), bot.registry, bot.food, 0))) {
-      break;
-    }
-
-    currentTree.logs.sort((a, b) => {
-  const blockA = bot.blockAt(a);
-  const blockB = bot.blockAt(b);
-
-  const reachableA = blockA && bot.canDigBlock(blockA);
-  const reachableB = blockB && bot.canDigBlock(blockB);
-
-  if (reachableA !== reachableB) {
-    return reachableA ? -1 : 1;
-  }
-
-  if (reachableA && reachableB) {
-    return b.y - a.y;
-  }
-
-  return bot.entity.position.distanceTo(a) -
-         bot.entity.position.distanceTo(b);
-});
-    const p = currentTree.logs[0];
-
-    if (!treeInside(p) ||
-        bot.blockAt(p)?.name !== currentTree.name) {
-      currentTree.logs.shift();
-      continue;
-    }
-
-    try {
-      if (await harvestLog(p, currentTree.name, id)) {
-        batchCount++;
-      } else {
-        defer(p);
+          chooseFood(items(), bot.registry, bot.food, 0))) {
+        break;
       }
-    } catch (err) {
-      if (err.message === CANCEL) throw err;
 
-      defer(p);
+      currentTree.logs.sort((a, b) => {
+        const blockA = bot.blockAt(a);
+        const blockB = bot.blockAt(b);
 
-      console.log('[Tree] Log skipped: ' + err.message);
+        const reachableA = blockA && bot.canDigBlock(blockA);
+        const reachableB = blockB && bot.canDigBlock(blockB);
+
+        if (reachableA !== reachableB) {
+          return reachableA ? -1 : 1;
+        }
+
+        if (reachableA && reachableB) {
+          return b.y - a.y;
+        }
+
+        return bot.entity.position.distanceTo(a) -
+          bot.entity.position.distanceTo(b);
+      });
+      const p = currentTree.logs[0];
+
+      if (!treeInside(p) ||
+        bot.blockAt(p)?.name !== currentTree.name) {
+        currentTree.logs.shift();
+        continue;
+      }
+
+      try {
+        if (await harvestLog(p, currentTree.name, id)) {
+          batchCount++;
+        } else {
+          defer(p);
+        }
+      } catch (err) {
+        if (err.message === CANCEL) throw err;
+
+        defer(p);
+
+        console.log('[Tree] Log skipped: ' + err.message);
+      }
+
+      currentTree.logs.shift();
     }
 
-    currentTree.logs.shift();
-  }
-
-  if (placedScaffolds.size > 0) {
-  const cleaned = await cleanupScaffolds(id);
-
-  check(id);
-
-  if (!cleaned) {
-    idleReason = 'Scaffold cleanup pending';
-    return batchCount > 0;
-  }
-}
-
-if (currentTree.logs.length === 0) {
-  const finishedTree = currentTree;
-
-  const fullyHarvested = finishedTree.originalLogs.every(p =>
-    bot.blockAt(p) &&
-    bot.blockAt(p).name !== finishedTree.name
-  );
-
-  if (fullyHarvested) {
-    console.log('[Tree] Clearing remaining leaves');
-
-    await clearTreeLeaves(finishedTree, id);
-
-    check(id);
-
-    console.log('[Tree] Collecting remaining dropped items');
-
-    await collectDrops(bot.entity.position.clone(), id);
-
-    check(id);
-
-    if (bot.food >= 18) {
-      await replantTree(finishedTree, id);
+    if (placedScaffolds.size > 0) {
+      const cleaned = await cleanupScaffolds(id);
 
       check(id);
+
+      if (!cleaned) {
+        idleReason = 'Scaffold cleanup pending';
+        return batchCount > 0;
+      }
     }
+
+    if (currentTree.logs.length === 0) {
+      const finishedTree = currentTree;
+
+      const fullyHarvested = finishedTree.originalLogs.every(p =>
+        bot.blockAt(p) &&
+        bot.blockAt(p).name !== finishedTree.name
+      );
+
+      if (fullyHarvested) {
+        console.log('[Tree] Clearing remaining leaves');
+
+        await clearTreeLeaves(finishedTree, id);
+
+        check(id);
+
+        console.log('[Tree] Collecting remaining dropped items');
+
+        await collectDrops(bot.entity.position.clone(), id);
+
+        check(id);
+
+        if (bot.food >= 18) {
+          await replantTree(finishedTree, id);
+
+          check(id);
+        }
+      }
+
+      console.log('[Tree] Finished tree harvesting attempt');
+
+      currentTree = null;
+    }
+
+    return batchCount > 0;
   }
 
-  console.log('[Tree] Finished tree harvesting attempt');
-
-  currentTree = null;
-}
-
-  return batchCount > 0;
-}
+  // --- Natural tree validation ---
   function inspectTree(start) {
-  const first = bot.blockAt(start);
+    const first = bot.blockAt(start);
 
-  if (!isTreeLog(first) || !treeInside(start)) {
-    return null;
-  }
-
-  const logName = first.name;
-  const queue = [start];
-  const visited = new Set();
-  const logs = [];
-
-  let naturalLeaves = false;
-  let naturalGround = false;
-
-  const maxLogs = 256;
-
-  while (queue.length > 0) {
-    const p = queue.shift();
-    const key = keyOf(p);
-
-    if (visited.has(key)) continue;
-    visited.add(key);
-
-    const block = bot.blockAt(p);
-
-    if (!block) return null;
-    if (block.name !== logName) continue;
-
-    if (!treeInside(p)) return null;
-
-    logs.push(p);
-
-    if (logs.length > maxLogs) return null;
-
-    if (isTreeGround(bot.blockAt(p.offset(0, -1, 0)))) {
-      naturalGround = true;
+    if (!isTreeLog(first) || !treeInside(start)) {
+      return null;
     }
 
-    for (let x = -1; x <= 1; x++) {
-      for (let y = -1; y <= 1; y++) {
-        for (let z = -1; z <= 1; z++) {
-          if (x === 0 && y === 0 && z === 0) continue;
+    const logName = first.name;
+    const queue = [start];
+    const visited = new Set();
+    const logs = [];
 
-          const nearby = p.offset(x, y, z);
-          const neighbor = bot.blockAt(nearby);
+    let naturalLeaves = false;
+    let naturalGround = false;
 
-          if (!neighbor) return null;
+    const maxLogs = 256;
 
-          if (isNaturalLeaf(neighbor, logName)) {
-            naturalLeaves = true;
-          }
+    while (queue.length > 0) {
+      const p = queue.shift();
+      const key = keyOf(p);
 
-          if (neighbor.name === logName &&
+      if (visited.has(key)) continue;
+      visited.add(key);
+
+      const block = bot.blockAt(p);
+
+      if (!block) return null;
+      if (block.name !== logName) continue;
+
+      if (!treeInside(p)) return null;
+
+      logs.push(p);
+
+      if (logs.length > maxLogs) return null;
+
+      if (isTreeGround(bot.blockAt(p.offset(0, -1, 0)))) {
+        naturalGround = true;
+      }
+
+      for (let x = -1; x <= 1; x++) {
+        for (let y = -1; y <= 1; y++) {
+          for (let z = -1; z <= 1; z++) {
+            if (x === 0 && y === 0 && z === 0) continue;
+
+            const nearby = p.offset(x, y, z);
+            const neighbor = bot.blockAt(nearby);
+
+            if (!neighbor) return null;
+
+            if (isNaturalLeaf(neighbor, logName)) {
+              naturalLeaves = true;
+            }
+
+            if (neighbor.name === logName &&
               !visited.has(keyOf(nearby))) {
-            queue.push(nearby);
+              queue.push(nearby);
+            }
           }
         }
       }
     }
+
+    if (logs.length < 3) return null;
+    if (!naturalLeaves || !naturalGround) return null;
+
+    return {
+      name: logName,
+      logs,
+      originalLogs: logs.map(p => p.clone()),
+      origin: logs.reduce((a, b) =>
+        a.y <= b.y ? a : b
+      ).clone()
+    };
+  }
+  function findTreeCandidates() {
+    return bot.findBlocks({
+      matching: b => isTreeLog(b),
+      maxDistance: options.scanRadius,
+      count: 256
+    }).filter(p =>
+      treeInside(p) &&
+      available(p)
+    ).sort((a, b) =>
+      bot.entity.position.distanceTo(a) -
+      bot.entity.position.distanceTo(b)
+    );
   }
 
-  if (logs.length < 3) return null;
-  if (!naturalLeaves || !naturalGround) return null;
-
-  return {
-  name: logName,
-  logs,
-  originalLogs: logs.map(p => p.clone()),
-  origin: logs.reduce((a, b) =>
-    a.y <= b.y ? a : b
-  ).clone()
-  };
-}
-  function findTreeCandidates() {
-  return bot.findBlocks({
-    matching: b => isTreeLog(b),
-    maxDistance: options.scanRadius,
-    count: 256
-  }).filter(p =>
-    treeInside(p) &&
-    available(p)
-  ).sort((a, b) =>
-    bot.entity.position.distanceTo(a) -
-    bot.entity.position.distanceTo(b)
-  );
-}
+  // --- Chest discovery and storage ---
   function chestPositions() {
     const explicit = config.farm['storage-chests'] || [];
     const keys = new Set(explicit.map(keyOf));
     if (!explicit.length && !config.farm['use-nearby-chests']) return [];
     const positions = bot.findBlocks({
       point: bot.entity.position.offset(
-  home.x - bot.entity.position.x,
-  home.y - bot.entity.position.y,
-  home.z - bot.entity.position.z
-),
-      matching: b => ['chest','trapped_chest'].includes(b.name) &&
+        home.x - bot.entity.position.x,
+        home.y - bot.entity.position.y,
+        home.z - bot.entity.position.z
+      ),
+      matching: b => ['chest', 'trapped_chest'].includes(b.name) &&
         b.getProperties?.()?.type !== 'right',
       maxDistance: options.storageRadius, count: 64
     });
     return positions.filter(p => storageInside(p) && available(p) && (!keys.size || keys.has(keyOf(p))))
-      .sort((a,b) => bot.entity.position.distanceTo(a) - bot.entity.position.distanceTo(b));
+      .sort((a, b) => bot.entity.position.distanceTo(a) - bot.entity.position.distanceTo(b));
   }
   async function store(id) {
-  
 
-  const dimension = bot.game?.dimension;
+    const dimension = bot.game?.dimension;
 
-  const wanted = () =>
-    [...FARM_ITEMS].filter(name =>
-      surplus(items(), name, options) > 0
-    );
+    const wanted = () =>
+      [...FARM_ITEMS].filter(name =>
+        surplus(items(), name, options) > 0
+      );
 
-  if (!wanted().length) return;
+    if (!wanted().length) return;
     nextStorage = clock() + 30000;
 
-if (active) active.name = 'Storage';
+    if (active) active.name = 'Storage';
 
-  const positions = chestPositions();
+    const positions = chestPositions();
 
-  if (!positions.length) return;
+    if (!positions.length) return;
 
-  // Prioritize remembered matching chests.
-  const selected = positions.filter(p =>
-    wanted().includes(
-      getRememberedItem(dimension, p)
-    )
-  ).slice(0, 2);
+    // Prioritize remembered matching chests.
+    const selected = positions.filter(p =>
+      wanted().includes(
+        getRememberedItem(dimension, p)
+      )
+    ).slice(0, 2);
 
-  // Continue discovering other chests.
-  const browse = [...positions].sort((a, b) =>
-    keyOf(a).localeCompare(keyOf(b))
-  );
+    // Continue discovering other chests.
+    const browse = [...positions].sort((a, b) =>
+      keyOf(a).localeCompare(keyOf(b))
+    );
 
-  for (
-    let i = 0;
-    i < browse.length && selected.length < 4;
-    i++
-  ) {
-    const p = browse[chestCursor % browse.length];
-    chestCursor++;
+    for (
+      let i = 0;
+      i < browse.length && selected.length < 4;
+      i++
+    ) {
+      const p = browse[chestCursor % browse.length];
+      chestCursor++;
 
-    if (!selected.some(s => keyOf(s) === keyOf(p))) {
-      selected.push(p);
+      if (!selected.some(s => keyOf(s) === keyOf(p))) {
+        selected.push(p);
+      }
     }
-  }
 
-  chestCursor %= browse.length;
+    chestCursor %= browse.length;
 
-  for (const p of selected) {
-    check(id);
-
-    if (!wanted().length) break;
-
-    try {
-      await travel(p, id, 2);
+    for (const p of selected) {
       check(id);
 
-      const block = bot.blockAt(p);
-
-      if (
-        !storageInside(p) ||
-        !['chest', 'trapped_chest'].includes(block?.name)
-      ) continue;
-
-      const chest = await bot.openContainer(block);
-      container = chest;
+      if (!wanted().length) break;
 
       try {
+        await travel(p, id, 2);
         check(id);
 
-        const contents = chest.containerItems();
-        const name = contents[0]?.name;
+        const block = bot.blockAt(p);
 
-        // Reject empty, mixed or non-farm chests.
         if (
-          !name ||
-          !FARM_ITEMS.has(name) ||
-          !matchingChest(contents, name)
-        ) {
-          rememberChest(dimension, p, null);
-          continue;
-        }
+          !storageInside(p) ||
+          !['chest', 'trapped_chest'].includes(block?.name)
+        ) continue;
 
-        // Remember verified crop chest.
-        rememberChest(dimension, p, name);
+        const chest = await bot.openContainer(block);
+        container = chest;
 
-        if (!wanted().includes(name)) continue;
-
-        for (let i = 0; i < 8; i++) {
+        try {
           check(id);
 
-          // Verify contents again before depositing.
-          if (!matchingChest(chest.containerItems(), name)) {
+          const contents = chest.containerItems();
+          const name = contents[0]?.name;
+
+          // Reject empty, mixed or non-farm chests.
+          if (
+            !name ||
+            !FARM_ITEMS.has(name) ||
+            !matchingChest(contents, name)
+          ) {
             rememberChest(dimension, p, null);
-            break;
+            continue;
           }
 
-          const amount = surplus(items(), name, options);
+          // Remember verified crop chest.
+          rememberChest(dimension, p, name);
 
-          if (amount <= 0) break;
+          if (!wanted().includes(name)) continue;
 
-          const item = items().find(i => i.name === name);
+          for (let i = 0; i < 8; i++) {
+            check(id);
 
-          if (!item) break;
+            // Verify contents again before depositing.
+            if (!matchingChest(chest.containerItems(), name)) {
+              rememberChest(dimension, p, null);
+              break;
+            }
 
-          const depositAmount = Math.min(amount, item.count);
+            const amount = surplus(items(), name, options);
 
-          await chest.deposit(
-            item.type,
-            item.metadata ?? null,
-            depositAmount
-          );
+            if (amount <= 0) break;
 
-          stored += depositAmount;
+            const item = items().find(i => i.name === name);
 
-          console.log(
-            '[Storage] Stored ' + depositAmount + ' ' + name
-          );
+            if (!item) break;
+
+            const depositAmount = Math.min(amount, item.count);
+
+            await chest.deposit(
+              item.type,
+              item.metadata ?? null,
+              depositAmount
+            );
+
+            stored += depositAmount;
+
+            console.log(
+              '[Storage] Stored ' + depositAmount + ' ' + name
+            );
+          }
+
+        } finally {
+          try { chest.close(); } catch { }
+
+          if (container === chest) {
+            container = null;
+          }
         }
 
-      } finally {
-        try { chest.close(); } catch {}
+      } catch (err) {
+        if (err.message === CANCEL) throw err;
 
-        if (container === chest) {
-          container = null;
-        }
+        defer(p);
+
+        console.log('[Storage] Skipped chest:', err.message);
       }
+    }
 
-    } catch (err) {
-      if (err.message === CANCEL) throw err;
-
-      defer(p);
-
-      console.log('[Storage] Skipped chest:', err.message);
+    // Continue searching on subsequent farming cycles.
+    if (wanted().length) {
+      nextStorage = clock() + 4000;
     }
   }
 
-  // Continue searching on subsequent farming cycles.
-  if (wanted().length) {
-    nextStorage = clock() + 4000;
-  }
-}
+  // --- Equipment and mob defense ---
   async function equipDefense(id) {
     check(id, true);
     const weapon = bestWeapon(items());
@@ -1329,29 +1342,29 @@ if (active) active.name = 'Storage';
     if (!off && availableShield) await bot.equip(availableShield, 'off-hand');
   }
   async function equipArmor(id) {
-    for (const [suffix, slot] of [['helmet','head'],['chestplate','torso'],['leggings','legs'],['boots','feet']]) {
+    for (const [suffix, slot] of [['helmet', 'head'], ['chestplate', 'torso'], ['leggings', 'legs'], ['boots', 'feet']]) {
       check(id);
       const current = bot.inventory.slots[bot.getEquipmentDestSlot(slot)];
       const rank = i => materialRank[i?.name?.split('_')[0]] || 0;
       const upgrade = items().filter(i => i.name.endsWith('_' + suffix) && rank(i) > rank(current))
-        .sort((a,b) => rank(b)-rank(a))[0];
+        .sort((a, b) => rank(b) - rank(a))[0];
       if (upgrade) await bot.equip(upgrade, slot);
     }
   }
   async function retreat(enemy, id) {
     const p = bot.entity.position.floored();
     const candidates = [];
-    for (const [dx,dz] of [[4,0],[-4,0],[0,4],[0,-4],[3,3],[3,-3],[-3,3],[-3,-3]]) {
-      for (const dy of [0,1,-1]) {
-        const target = p.offset(dx,dy,dz);
-        const floor = bot.blockAt(target.offset(0,-1,0));
+    for (const [dx, dz] of [[4, 0], [-4, 0], [0, 4], [0, -4], [3, 3], [3, -3], [-3, 3], [-3, -3]]) {
+      for (const dy of [0, 1, -1]) {
+        const target = p.offset(dx, dy, dz);
+        const floor = bot.blockAt(target.offset(0, -1, 0));
         if (inside(target) && floor?.boundingBox === 'block' &&
-            !/lava|magma|campfire|cactus|fire|powder_snow/.test(floor.name) &&
-            isAir(bot.blockAt(target)) && isAir(bot.blockAt(target.offset(0,1,0))) &&
-            target.distanceTo(enemy.position) >= p.distanceTo(enemy.position) + 2) candidates.push(target);
+          !/lava|magma|campfire|cactus|fire|powder_snow/.test(floor.name) &&
+          isAir(bot.blockAt(target)) && isAir(bot.blockAt(target.offset(0, 1, 0))) &&
+          target.distanceTo(enemy.position) >= p.distanceTo(enemy.position) + 2) candidates.push(target);
       }
     }
-    candidates.sort((a,b) => b.distanceTo(enemy.position) - a.distanceTo(enemy.position));
+    candidates.sort((a, b) => b.distanceTo(enemy.position) - a.distanceTo(enemy.position));
     if (candidates[0]) {
       console.log('[Defense] Retreating from ' + enemy.name);
       await travel(candidates[0], id, 1, true, 6000);
@@ -1377,8 +1390,8 @@ if (active) active.name = 'Storage';
     const target = bot.entities[enemy.id];
     const off = bot.inventory.slots[bot.getEquipmentDestSlot('off-hand')];
     if (target?.position && HOSTILES.has(target.name) && target.name !== 'creeper' &&
-        within(target.position, options.attackRange) &&
-        clock() >= nextAttack && (typeof bot.canSeeEntity !== 'function' || bot.canSeeEntity(target))) {
+      within(target.position, options.attackRange) &&
+      clock() >= nextAttack && (typeof bot.canSeeEntity !== 'function' || bot.canSeeEntity(target))) {
       lowerShield();
       bot.attack(target);
       nextAttack = clock() + (bot.heldItem?.name.endsWith('_axe') ? 1250 : 800);
@@ -1389,531 +1402,542 @@ if (active) active.name = 'Storage';
   }
   let nextSupply = 0;
 
-function scaffoldCount() {
-  return items()
-    .filter(i => SCAFFOLD_BLOCKS.includes(i.name))
-    .reduce((sum, i) => sum + i.count, 0);
-}
-
-async function retrieveSupplies(id, kind) {
-  check(id);
-
-  if (placedScaffolds.size > 0) {
-    if (!(await cleanupScaffolds(id))) {
-      return false;
-    }
+  // --- Supply management ---
+  function scaffoldCount() {
+    return items()
+      .filter(i => SCAFFOLD_BLOCKS.includes(i.name))
+      .reduce((sum, i) => sum + i.count, 0);
   }
 
-  const positions = chestPositions().slice(0, 16);
-
-  if (!positions.length) return false;
-
-  for (const p of positions) {
+  async function retrieveSupplies(id, kind) {
     check(id);
 
+    if (placedScaffolds.size > 0) {
+      if (!(await cleanupScaffolds(id))) {
+        return false;
+      }
+    }
+
+    const positions = chestPositions().slice(0, 16);
+
+    if (!positions.length) return false;
+
+    for (const p of positions) {
+      check(id);
+
+      try {
+        await travel(p, id, 2);
+        check(id);
+
+        const block = bot.blockAt(p);
+
+        if (!storageInside(p) ||
+          !['chest', 'trapped_chest'].includes(block?.name)) {
+          continue;
+        }
+
+        const chest = await bot.openContainer(block);
+        container = chest;
+
+        try {
+          check(id);
+
+          const contents = chest.containerItems();
+
+          let item;
+          let amount;
+
+          if (kind === 'food') {
+            item = chooseFood(
+              contents,
+              bot.registry,
+              bot.food,
+              0
+            );
+
+            if (!item) continue;
+
+            amount = Math.min(
+              item.count,
+              Math.max(
+                0,
+                options.foodReserve -
+                total(items(), item.name)
+              )
+            );
+
+          } else {
+            for (const name of SCAFFOLD_BLOCKS) {
+              item = contents.find(i => i.name === name);
+
+              if (item) break;
+            }
+
+            if (!item) continue;
+
+            amount = Math.min(
+              item.count,
+              Math.max(
+                0,
+                scaffoldOptions.reserve - scaffoldCount()
+              )
+            );
+          }
+
+          if (amount <= 0) continue;
+
+          await chest.withdraw(
+            item.type,
+            item.metadata ?? null,
+            amount
+          );
+
+          check(id);
+
+          console.log(
+            '[Supply] Retrieved ' +
+            amount + ' ' + item.name
+          );
+
+          return true;
+
+        } finally {
+          try { chest.close(); } catch { }
+
+          if (container === chest) {
+            container = null;
+          }
+        }
+
+      } catch (err) {
+        if (err.message === CANCEL) throw err;
+
+        defer(p);
+
+        console.log(
+          '[Supply] Chest skipped: ' + err.message
+        );
+      }
+    }
+
+    return false;
+  }
+
+  // --- Food and sleep ---
+  async function eat(id) {
+    check(id);
+
+    let food = chooseFood(
+      items(), bot.registry, bot.food, 0
+    );
+
+    if (!food && clock() >= nextSupply) {
+      nextSupply = clock() + 15000;
+
+      await retrieveSupplies(id, 'food');
+
+      check(id);
+
+      food = chooseFood(
+        items(), bot.registry, bot.food, 0
+      );
+    }
+
+    if (!food) {
+      notice('Low hunger: no available food');
+      return;
+    }
+
+    await bot.equip(food, 'hand');
+
+    check(id);
+
+    await bot.consume();
+
+    console.log('[Food] Ate ' + food.name);
+  }
+  async function sleepOnCommand(id) {
+    check(id);
+
+    if (dimensionName(bot.game?.dimension) !== 'overworld') {
+      bot.chat('I can only sleep in the Overworld.');
+      return;
+    }
+
+    const positions = bot.findBlocks({
+      matching: block => block.name.endsWith('_bed'),
+      maxDistance: 16,
+      count: 16
+    }).filter(p => inside(p));
+
+    if (!positions.length) {
+      bot.chat('No nearby bed found.');
+      return;
+    }
+
     try {
+      const p = positions[0];
+
       await travel(p, id, 2);
       check(id);
 
-      const block = bot.blockAt(p);
+      const bed = bot.blockAt(p);
 
-      if (!storageInside(p) ||
-          !['chest', 'trapped_chest'].includes(block?.name)) {
-        continue;
+      if (!bed || !bot.isABed(bed)) {
+        bot.chat('Bed unavailable.');
+        return;
       }
 
-      const chest = await bot.openContainer(block);
-      container = chest;
+      await bot.sleep(bed);
 
-      try {
-        check(id);
+      mode.lastBed = {
+        x: bed.position.x,
+        y: bed.position.y,
+        z: bed.position.z,
+        dimension: dimensionName(bot.game?.dimension)
+      };
 
-        const contents = chest.containerItems();
+      console.log('[Bed] Saved last bed:', mode.lastBed);
 
-        let item;
-        let amount;
+      idleReason = 'Sleeping';
 
-        if (kind === 'food') {
-          item = chooseFood(
-            contents,
-            bot.registry,
-            bot.food,
-            0
-          );
-
-          if (!item) continue;
-
-          amount = Math.min(
-            item.count,
-            Math.max(
-              0,
-              options.foodReserve -
-              total(items(), item.name)
-            )
-          );
-
-        } else {
-          for (const name of SCAFFOLD_BLOCKS) {
-            item = contents.find(i => i.name === name);
-
-            if (item) break;
-          }
-
-          if (!item) continue;
-
-          amount = Math.min(
-            item.count,
-            Math.max(
-              0,
-              scaffoldOptions.reserve - scaffoldCount()
-            )
-          );
-        }
-
-        if (amount <= 0) continue;
-
-        await chest.withdraw(
-          item.type,
-          item.metadata ?? null,
-          amount
-        );
-
-        check(id);
-
-        console.log(
-          '[Supply] Retrieved ' +
-          amount + ' ' + item.name
-        );
-
-        return true;
-
-      } finally {
-        try { chest.close(); } catch {}
-
-        if (container === chest) {
-          container = null;
-        }
-      }
+      bot.chat('Sleeping now.');
+      console.log('[Bed] Sleeping on command');
 
     } catch (err) {
       if (err.message === CANCEL) throw err;
 
-      defer(p);
-
-      console.log(
-        '[Supply] Chest skipped: ' + err.message
-      );
+      bot.chat('Unable to sleep: ' + err.message);
     }
   }
 
-  return false;
-}
-  async function eat(id) {
-  check(id);
-
-  let food = chooseFood(
-    items(), bot.registry, bot.food, 0
-  );
-
-  if (!food && clock() >= nextSupply) {
-    nextSupply = clock() + 15000;
-
-    await retrieveSupplies(id, 'food');
-
+  // --- Organization and forest exploration ---
+  async function organize(id) {
     check(id);
 
-    food = chooseFood(
-      items(), bot.registry, bot.food, 0
+    if (placedScaffolds.size > 0) {
+      const cleaned = await cleanupScaffolds(id);
+
+      check(id);
+
+      if (!cleaned) return;
+    }
+
+    idleReason = 'Returning home to organize';
+
+    const target = bot.entity.position.offset(
+      home.x - bot.entity.position.x,
+      home.y - bot.entity.position.y,
+      home.z - bot.entity.position.z
     );
-  }
 
-  if (!food) {
-    notice('Low hunger: no available food');
-    return;
-  }
+    if (!storageInside(bot.entity.position)) {
+      await travel(target, id, 3, false, 20000);
 
-  await bot.equip(food, 'hand');
+      check(id);
+    }
 
-  check(id);
+    const hasItems = [...FARM_ITEMS].some(name =>
+      surplus(items(), name, options) > 0
+    );
 
-  await bot.consume();
-
-  console.log('[Food] Ate ' + food.name);
-}
-  async function sleepOnCommand(id) {
-  check(id);
-
-  if (dimensionName(bot.game?.dimension) !== 'overworld') {
-    bot.chat('I can only sleep in the Overworld.');
-    return;
-  }
-
-  const positions = bot.findBlocks({
-    matching: block => block.name.endsWith('_bed'),
-    maxDistance: 16,
-    count: 16
-  }).filter(p => inside(p));
-
-  if (!positions.length) {
-    bot.chat('No nearby bed found.');
-    return;
-  }
-
-  try {
-    const p = positions[0];
-
-    await travel(p, id, 2);
-    check(id);
-
-    const bed = bot.blockAt(p);
-
-    if (!bed || !bot.isABed(bed)) {
-      bot.chat('Bed unavailable.');
+    if (!hasItems) {
+      idleReason = 'Organization complete';
       return;
     }
 
-    await bot.sleep(bed);
+    if (clock() >= nextStorage) {
+      await store(id);
 
-mode.lastBed = {
-  x: bed.position.x,
-  y: bed.position.y,
-  z: bed.position.z,
-  dimension: dimensionName(bot.game?.dimension)
-};
-
-console.log('[Bed] Saved last bed:', mode.lastBed);
-
-    idleReason = 'Sleeping';
-
-    bot.chat('Sleeping now.');
-    console.log('[Bed] Sleeping on command');
-
-  } catch (err) {
-    if (err.message === CANCEL) throw err;
-
-    bot.chat('Unable to sleep: ' + err.message);
+      check(id);
+    }
   }
-}
-async function organize(id) {
-  check(id);
+  let explorationDirection = 0;
 
-  if (placedScaffolds.size > 0) {
-    const cleaned = await cleanupScaffolds(id);
-
+  async function exploreForest(id) {
     check(id);
 
-    if (!cleaned) return;
-  }
+    if (mode.afk || mode.workMode !== 'trees') {
+      return false;
+    }
 
-  idleReason = 'Returning home to organize';
+    if (placedScaffolds.size > 0) {
+      return false;
+    }
 
-  const target = bot.entity.position.offset(
-    home.x - bot.entity.position.x,
-    home.y - bot.entity.position.y,
-    home.z - bot.entity.position.z
-  );
+    const origin = bot.entity.position.floored();
 
-  if (!storageInside(bot.entity.position)) {
-    await travel(target, id, 3, false, 20000);
+    const directions = [
+      [1, 0],
+      [1, 1],
+      [0, 1],
+      [-1, 1],
+      [-1, 0],
+      [-1, -1],
+      [0, -1],
+      [1, -1]
+    ];
 
-    check(id);
-  }
+    idleReason = 'Exploring for new trees';
 
-  const hasItems = [...FARM_ITEMS].some(name =>
-    surplus(items(), name, options) > 0
-  );
-
-  if (!hasItems) {
-    idleReason = 'Organization complete';
-    return;
-  }
-
-  if (clock() >= nextStorage) {
-    await store(id);
-
-    check(id);
-  }
-}
-let explorationDirection = 0;
-
-async function exploreForest(id) {
-  check(id);
-
-  if (mode.afk || mode.workMode !== 'trees') {
-    return false;
-  }
-
-  if (placedScaffolds.size > 0) {
-    return false;
-  }
-
-  const origin = bot.entity.position.floored();
-
-  const directions = [
-    [1, 0],
-    [1, 1],
-    [0, 1],
-    [-1, 1],
-    [-1, 0],
-    [-1, -1],
-    [0, -1],
-    [1, -1]
-  ];
-
-  idleReason = 'Exploring for new trees';
-
-  for (let attempt = 0; attempt < 8; attempt++) {
-    check(id);
-
-    const direction =
-      directions[explorationDirection % directions.length];
-
-    explorationDirection++;
-
-    const length = Math.hypot(
-      direction[0],
-      direction[1]
-    );
-
-    for (const distance of [32, 24, 16]) {
+    for (let attempt = 0; attempt < 8; attempt++) {
       check(id);
 
-      const dx = Math.round(
-        direction[0] / length * distance
+      const direction =
+        directions[explorationDirection % directions.length];
+
+      explorationDirection++;
+
+      const length = Math.hypot(
+        direction[0],
+        direction[1]
       );
 
-      const dz = Math.round(
-        direction[1] / length * distance
-      );
+      for (const distance of [32, 24, 16]) {
+        check(id);
 
-      for (let dy = -6; dy <= 6; dy++) {
-        const target = origin.offset(dx, dy, dz);
-
-        if (!inside(target)) continue;
-
-        const ground = bot.blockAt(
-          target.offset(0, -1, 0)
+        const dx = Math.round(
+          direction[0] / length * distance
         );
 
-        const feet = bot.blockAt(target);
-
-        const head = bot.blockAt(
-          target.offset(0, 1, 0)
+        const dz = Math.round(
+          direction[1] / length * distance
         );
 
-        if (!ground || !feet || !head) continue;
+        for (let dy = -6; dy <= 6; dy++) {
+          const target = origin.offset(dx, dy, dz);
 
-        if (ground.boundingBox !== 'block') continue;
+          if (!inside(target)) continue;
 
-        if (!['grass_block', 'dirt', 'coarse_dirt',
-               'podzol', 'stone'].includes(ground.name)) {
-          continue;
-        }
-
-        if (!isAir(feet) || !isAir(head)) continue;
-
-        try {
-          console.log(
-            '[Explore] Moving to ' +
-            target.x + ', ' +
-            target.y + ', ' +
-            target.z
+          const ground = bot.blockAt(
+            target.offset(0, -1, 0)
           );
 
-          await travel(target, id, 2, false, 12000);
+          const feet = bot.blockAt(target);
 
-          check(id);
+          const head = bot.blockAt(
+            target.offset(0, 1, 0)
+          );
 
-          await WAIT(500);
+          if (!ground || !feet || !head) continue;
 
-          check(id);
+          if (ground.boundingBox !== 'block') continue;
 
-          return true;
+          if (!['grass_block', 'dirt', 'coarse_dirt',
+            'podzol', 'stone'].includes(ground.name)) {
+            continue;
+          }
 
-        } catch (err) {
-          if (err.message === CANCEL) throw err;
+          if (!isAir(feet) || !isAir(head)) continue;
 
-          break;
+          try {
+            console.log(
+              '[Explore] Moving to ' +
+              target.x + ', ' +
+              target.y + ', ' +
+              target.z
+            );
+
+            await travel(target, id, 2, false, 12000);
+
+            check(id);
+
+            await WAIT(500);
+
+            check(id);
+
+            return true;
+
+          } catch (err) {
+            if (err.message === CANCEL) throw err;
+
+            break;
+          }
         }
+      }
+    }
+
+    idleReason = 'No reachable exploration location';
+
+    console.log('[Explore] No reachable location. Retrying.');
+
+    return false;
+  }
+
+  // --- Work scheduling ---
+  async function work(id) {
+    check(id);
+
+    if (placedScaffolds.size > 0) {
+      idleReason = 'Recovering unfinished scaffolding';
+
+      const cleaned = await cleanupScaffolds(id);
+
+      check(id);
+
+      if (!cleaned) return;
+    }
+
+    if (!inside(bot.entity.position)) {
+      notice('Outside working area: returning home');
+
+      if (inArea(
+        bot.entity.position,
+        home,
+        options.radius + 24,
+        options.height + 8
+      )) {
+        const target = bot.entity.position.offset(
+          home.x - bot.entity.position.x,
+          home.y - bot.entity.position.y,
+          home.z - bot.entity.position.z
+        );
+
+        await travel(target, id, 3, false, 20000);
+      }
+
+      return;
+    }
+
+    if (bot.food <= 6) {
+      notice('Urgently needs food; please provide food');
+      return;
+    }
+
+    await equipArmor(id);
+    if (
+      scaffoldCount() === 0 &&
+      bot.inventory.emptySlotCount() > options.freeSlots &&
+      clock() >= nextSupply
+    ) {
+      nextSupply = clock() + 15000;
+
+      await retrieveSupplies(id, 'scaffold');
+
+      check(id);
+    }
+
+    if (bot.inventory.emptySlotCount() <= options.freeSlots) {
+      if (clock() >= nextStorage) {
+        await store(id);
+      }
+
+      return;
+    }
+
+    await collectDrops(bot.entity.position.clone(), id);
+
+    check(id);
+
+    if (bot.inventory.emptySlotCount() <= options.freeSlots) {
+      if (clock() >= nextStorage) {
+        await store(id);
+      }
+
+      return;
+    }
+
+    const harvestedLogs = await harvestTree(id);
+
+    check(id);
+
+    if (!harvestedLogs) {
+      if (!currentTree &&
+        idleReason === 'No valid trees nearby') {
+
+        console.log('[Trees] Exploring new areas');
+
+        await exploreForest(id);
+
+        check(id);
+
+      } else {
+        console.log('[Trees] Retrying harvesting task');
       }
     }
   }
 
-  idleReason = 'No reachable exploration location';
-
-  console.log('[Explore] No reachable location. Retrying.');
-
-  return false;
-}
-  async function work(id) {
-  check(id);
-
-  if (placedScaffolds.size > 0) {
-    idleReason = 'Recovering unfinished scaffolding';
-
-    const cleaned = await cleanupScaffolds(id);
-
-    check(id);
-
-    if (!cleaned) return;
-  }
-
-  if (!inside(bot.entity.position)) {
-    notice('Outside working area: returning home');
-
-    if (inArea(
-      bot.entity.position,
-      home,
-      options.radius + 24,
-      options.height + 8
-    )) {
-      const target = bot.entity.position.offset(
-        home.x - bot.entity.position.x,
-        home.y - bot.entity.position.y,
-        home.z - bot.entity.position.z
-      );
-
-      await travel(target, id, 3, false, 20000);
-    }
-
-    return;
-  }
-
-  if (bot.food <= 6) {
-    notice('Urgently needs food; please provide food');
-    return;
-  }
-
-  await equipArmor(id);
-  if (
-  scaffoldCount() === 0 &&
-  bot.inventory.emptySlotCount() > options.freeSlots &&
-  clock() >= nextSupply
-) {
-  nextSupply = clock() + 15000;
-
-  await retrieveSupplies(id, 'scaffold');
-
-  check(id);
-}
-
-if (bot.inventory.emptySlotCount() <= options.freeSlots) {
-  if (clock() >= nextStorage) {
-    await store(id);
-  }
-
-  return;
-}
-
-await collectDrops(bot.entity.position.clone(), id);
-
-check(id);
-
-if (bot.inventory.emptySlotCount() <= options.freeSlots) {
-  if (clock() >= nextStorage) {
-    await store(id);
-  }
-
-  return;
-}
-
-const harvestedLogs = await harvestTree(id);
-
-check(id);
-
-if (!harvestedLogs) {
-  if (!currentTree &&
-      idleReason === 'No valid trees nearby') {
-
-    console.log('[Trees] Exploring new areas');
-
-    await exploreForest(id);
-
-    check(id);
-
-  } else {
-    console.log('[Trees] Retrying harvesting task');
-  }
-}
-}
+  // --- AFK mode ---
   async function goToAfkPosition(id) {
-  if (bot.isSleeping) {
-    await bot.wake();
-  }
-
-  if (!ready() || id !== generation || !mode.afk) {
-    throw new Error(CANCEL);
-  }
-
-  const p = mode.lastBed || config.afk.position;
-
-  const goal = new goals.GoalNear(
-  Math.floor(p.x),
-  Math.floor(p.y),
-  Math.floor(p.z),
-  1
-  );
-
-  bot.pathfinder.setMovements(move);
-
-  await bot.pathfinder.goto(goal);
-
-  if (!ready() || id !== generation || !mode.afk) {
-    throw new Error(CANCEL);
-  }
-
-  afkArrived = true;
-  nextCrouch = clock();
-
-  idleReason = 'AFK Mode';
-
-  console.log('[AFK] Standing at designated position.');
-}
-
-function afkTick() {
-  if (active) return;
-
-  if (!correctDimension()) {
-    idleReason = 'AFK: Wrong dimension';
-    return;
-  }
-
-  const p = mode.lastBed || config.afk.position;
-  const pos = bot.entity.position;
-
-  const distance = Math.hypot(
-    pos.x - (Math.floor(p.x) + 0.5),
-    pos.y - Math.floor(p.y),
-    pos.z - (Math.floor(p.z) + 0.5)
-  );
-
-  if (!afkArrived || distance > 2) {
-    if (clock() >= nextAfkTravel) {
-      nextAfkTravel = clock() + 10000;
-      run('AFK Navigation', goToAfkPosition);
+    if (bot.isSleeping) {
+      await bot.wake();
     }
-    return;
+
+    if (!ready() || id !== generation || !mode.afk) {
+      throw new Error(CANCEL);
+    }
+
+    const p = mode.lastBed || config.afk.position;
+
+    const goal = new goals.GoalNear(
+      Math.floor(p.x),
+      Math.floor(p.y),
+      Math.floor(p.z),
+      1
+    );
+
+    bot.pathfinder.setMovements(move);
+
+    await bot.pathfinder.goto(goal);
+
+    if (!ready() || id !== generation || !mode.afk) {
+      throw new Error(CANCEL);
+    }
+
+    afkArrived = true;
+    nextCrouch = clock();
+
+    idleReason = 'AFK Mode';
+
+    console.log('[AFK] Standing at designated position.');
   }
 
-  idleReason = 'AFK Mode';
+  function afkTick() {
+    if (active) return;
 
-  if (crouchUntil && clock() >= crouchUntil) {
-    bot.setControlState('sneak', false);
-    crouchUntil = 0;
+    if (!correctDimension()) {
+      idleReason = 'AFK: Wrong dimension';
+      return;
+    }
+
+    const p = mode.lastBed || config.afk.position;
+    const pos = bot.entity.position;
+
+    const distance = Math.hypot(
+      pos.x - (Math.floor(p.x) + 0.5),
+      pos.y - Math.floor(p.y),
+      pos.z - (Math.floor(p.z) + 0.5)
+    );
+
+    if (!afkArrived || distance > 2) {
+      if (clock() >= nextAfkTravel) {
+        nextAfkTravel = clock() + 10000;
+        run('AFK Navigation', goToAfkPosition);
+      }
+      return;
+    }
+
+    idleReason = 'AFK Mode';
+
+    if (crouchUntil && clock() >= crouchUntil) {
+      bot.setControlState('sneak', false);
+      crouchUntil = 0;
+    }
+
+    if (!crouchUntil && clock() >= nextCrouch) {
+      bot.setControlState('sneak', true);
+
+      crouchUntil = clock() +
+        config.afk['crouch-duration-ms'];
+
+      nextCrouch = clock() +
+        config.afk['crouch-interval-ms'];
+
+      console.log('[AFK] Periodic crouch.');
+    }
   }
 
-  if (!crouchUntil && clock() >= nextCrouch) {
-    bot.setControlState('sneak', true);
-
-    crouchUntil = clock() +
-      config.afk['crouch-duration-ms'];
-
-    nextCrouch = clock() +
-      config.afk['crouch-interval-ms'];
-
-    console.log('[AFK] Periodic crouch.');
-  }
-}
+  // --- Main task scheduler ---
   function tick() {
     if (!ready()) return;
     if (active && clock() - active.started > 120000) {
@@ -1924,24 +1948,24 @@ function afkTick() {
       return;
     }
     if (mode.afk) {
-  afkTick();
-  return;
-}
+      afkTick();
+      return;
+    }
     const enemies = eligibleThreats();
     if (bot.isSleeping) {
-  if (!active && (bedRequest === 'wake' || enemies.length)) {
-    bedRequest = null;
+      if (!active && (bedRequest === 'wake' || enemies.length)) {
+        bedRequest = null;
 
-    run('Wake', async () => {
-      await bot.wake();
+        run('Wake', async () => {
+          await bot.wake();
 
-      idleReason = 'Awake';
-      bot.chat('I am awake.');
-    });
-  }
+          idleReason = 'Awake';
+          bot.chat('I am awake.');
+        });
+      }
 
-  return;
-}
+      return;
+    }
     if (enemies.length) {
       if (active && active.name !== 'Defense' && active.id === generation) interrupt();
       if (!active) run('Defense', id => defend(enemies.find(e => e.name === 'creeper') || enemies[0], id));
@@ -1951,181 +1975,185 @@ function afkTick() {
     if (active) return;
     // Never let farm movement interfere with eating or self-defense.
     if (bedRequest === 'sleep') {
-  bedRequest = null;
-  run('Sleep', sleepOnCommand);
-  return;
-}
+      bedRequest = null;
+      run('Sleep', sleepOnCommand);
+      return;
+    }
     if (correctDimension() && config.defense['auto-eat'] && bot.food < 18 && clock() >= nextEat) {
       nextEat = clock() + 2000;
       if (
         chooseFood(items(), bot.registry, bot.food, 0) ||
         clock() >= nextSupply
-        ) {
-      run('Food', eat);
-      return;
-  }
+      ) {
+        run('Food', eat);
+        return;
+      }
       if (bot.food <= 6) notice('Urgently needs food; checking storage');
     }
     if (!correctDimension()) { notice('Wrong dimension; farming paused'); return; }
     if (clock() >= nextFarm) {
-  nextFarm = clock() + options.scanInterval;
+      nextFarm = clock() + options.scanInterval;
 
-    if (mode.workMode === 'organize') {
-      run('Organize', organize);
+      if (mode.workMode === 'organize') {
+        run('Organize', organize);
       } else {
-      run('Farm', work);
-    }
+        run('Farm', work);
+      }
     }
   }
   const status = () => ({
-  connected: alive,
-  mode: mode.afk ? 'AFK' : mode.workMode,
-  task: active?.name || idleReason,
-  health: bot.health,
-  hunger: bot.food,
-  harvested,
-  stored
-});
+    connected: alive,
+    mode: mode.afk ? 'AFK' : mode.workMode,
+    task: active?.name || idleReason,
+    health: bot.health,
+    hunger: bot.food,
+    harvested,
+    stored
+  });
+
+  // --- Chat commands ---
   function onChat(username, text) {
-  if (username === bot.username || !ready()) return;
+    if (username === bot.username || !ready()) return;
 
-  const match = text.trim().match(
-    /^percy\s+(afk|resume|status|sleep|wake|wake up|help|controls|commands|organize|trees)[!?]?$/i
-  );
+    const match = text.trim().match(
+      /^percy\s+(afk|resume|status|sleep|wake|wake up|help|controls|commands|organize|trees)[!?]?$/i
+    );
 
-  if (!match) return;
+    if (!match) return;
 
-  const command = match[1].toLowerCase();
+    const command = match[1].toLowerCase();
     if (command === 'afk') {
-  if (mode.afk) {
-    bot.chat('AFK mode is already enabled.');
-    return;
-  }
+      if (mode.afk) {
+        bot.chat('AFK mode is already enabled.');
+        return;
+      }
 
-  mode.afk = true;
-  bedRequest = null;
+      mode.afk = true;
+      bedRequest = null;
 
-  afkArrived = false;
-  nextAfkTravel = 0;
-  nextCrouch = 0;
-  crouchUntil = 0;
+      afkArrived = false;
+      nextAfkTravel = 0;
+      nextCrouch = 0;
+      crouchUntil = 0;
 
-  interrupt();
+      interrupt();
 
-  idleReason = 'Entering AFK Mode';
+      idleReason = 'Entering AFK Mode';
 
-  bot.chat('AFK mode enabled. Returning to my bed.');
+      bot.chat('AFK mode enabled. Returning to my bed.');
 
-  console.log('[AFK] Mode enabled.');
-  return;
-}
-
-if (command === 'resume') {
-  if (!mode.afk) {
-    bot.chat('Normal mode is already enabled.');
-    return;
-  }
-
-  mode.afk = false;
-  afkArrived = false;
-  crouchUntil = 0;
-
-  interrupt();
-
-  nextFarm = clock();
-  idleReason = 'Normal Mode';
-
-  bot.chat('Normal mode restored.');
-
-  console.log('[AFK] Mode disabled.');
-  return;
-}
-
-if (
-  mode.afk &&
-  !['status', 'help', 'controls', 'commands'].includes(command)
-) {
-  bot.chat('AFK mode active. Use percy resume first.');
-  return;
-}
-if (command === 'organize' || command === 'trees') {
-  mode.workMode = command;
-
-  nextFarm = clock();
-  nextStorage = 0;
-
-  if (
-    active &&
-    ['Farm', 'Storage', 'Organize'].includes(active.name)
-  ) {
-    interrupt();
-  }
-
-  if (command === 'organize') {
-    idleReason = 'Organization Mode';
-
-    bot.chat('Organization mode enabled.');
-    console.log('[Mode] Organization enabled.');
-  } else {
-    idleReason = 'Tree Farming Mode';
-
-    bot.chat('Tree farming mode enabled.');
-    console.log('[Mode] Tree farming enabled.');
-  }
-
-  return;
-}
-  if (command === 'sleep') {
-    if (bot.isSleeping) {
-      bot.chat('I am already sleeping.');
+      console.log('[AFK] Mode enabled.');
       return;
     }
 
-    bedRequest = 'sleep';
-    bot.chat('I will sleep after my current task.');
-    return;
-  }
+    if (command === 'resume') {
+      if (!mode.afk) {
+        bot.chat('Normal mode is already enabled.');
+        return;
+      }
 
-  if (command === 'wake' || command === 'wake up') {
-    bedRequest = bot.isSleeping ? 'wake' : null;
+      mode.afk = false;
+      afkArrived = false;
+      crouchUntil = 0;
 
-    if (!bot.isSleeping) {
-      bot.chat('I am already awake.');
+      interrupt();
+
+      nextFarm = clock();
+      idleReason = 'Normal Mode';
+
+      bot.chat('Normal mode restored.');
+
+      console.log('[AFK] Mode disabled.');
+      return;
     }
 
-    return;
+    if (
+      mode.afk &&
+      !['status', 'help', 'controls', 'commands'].includes(command)
+    ) {
+      bot.chat('AFK mode active. Use percy resume first.');
+      return;
+    }
+    if (command === 'organize' || command === 'trees') {
+      mode.workMode = command;
+
+      nextFarm = clock();
+      nextStorage = 0;
+
+      if (
+        active &&
+        ['Farm', 'Storage', 'Organize'].includes(active.name)
+      ) {
+        interrupt();
+      }
+
+      if (command === 'organize') {
+        idleReason = 'Organization Mode';
+
+        bot.chat('Organization mode enabled.');
+        console.log('[Mode] Organization enabled.');
+      } else {
+        idleReason = 'Tree Farming Mode';
+
+        bot.chat('Tree farming mode enabled.');
+        console.log('[Mode] Tree farming enabled.');
+      }
+
+      return;
+    }
+    if (command === 'sleep') {
+      if (bot.isSleeping) {
+        bot.chat('I am already sleeping.');
+        return;
+      }
+
+      bedRequest = 'sleep';
+      bot.chat('I will sleep after my current task.');
+      return;
+    }
+
+    if (command === 'wake' || command === 'wake up') {
+      bedRequest = bot.isSleeping ? 'wake' : null;
+
+      if (!bot.isSleeping) {
+        bot.chat('I am already awake.');
+      }
+
+      return;
+    }
+
+    if (
+      command === 'help' ||
+      command === 'controls' ||
+      command === 'commands'
+    ) {
+      bot.chat(
+        'Commands: percy trees, percy organize, percy afk, percy resume, percy sleep, percy wake up, percy status, percy help'
+      );
+      return;
+    }
+
+    if (command === 'status') {
+      if (clock() - lastStatus < 5000) return;
+
+      lastStatus = clock();
+
+      const s = status();
+
+      bot.chat(
+        (mode.afk
+          ? 'AFK Mode | '
+          : mode.workMode === 'organize'
+            ? 'Organization Mode | '
+            : 'Tree Farming Mode | ') +
+        (bot.isSleeping ? 'Sleeping' : s.task) +
+        ' | HP ' + s.health + '/20' +
+        ' | Hunger ' + s.hunger + '/20'
+      );
+    }
   }
 
-  if (
-    command === 'help' ||
-    command === 'controls' ||
-    command === 'commands'
-  ) {
-    bot.chat(
-      'Commands: percy trees, percy organize, percy afk, percy resume, percy sleep, percy wake up, percy status, percy help'
-    );
-    return;
-  }
-
-  if (command === 'status') {
-    if (clock() - lastStatus < 5000) return;
-
-    lastStatus = clock();
-
-    const s = status();
-
-    bot.chat(
-      (mode.afk
-  ? 'AFK Mode | '
-  : mode.workMode === 'organize'
-    ? 'Organization Mode | '
-    : 'Tree Farming Mode | ') +
-      (bot.isSleeping ? 'Sleeping' : s.task) +
-       ' | HP ' + s.health + '/20' +
-      ' | Hunger ' + s.hunger + '/20'
-);
-  }
-}
+  // --- Session lifecycle ---
   function onDeath() { interrupt(); idleReason = 'Waiting for respawn'; }
   function close() {
     alive = false;
@@ -2149,17 +2177,19 @@ function main() {
   const mineflayer = require('mineflayer');
   const pf = require('mineflayer-pathfinder');
   const mode = {
-  afk: false,
-  lastBed: null
-};
+    afk: false,
+    lastBed: null
+  };
   let periodicReconnectTimer = null;
   let bot = null, session = null, reconnectTimer = null, spawnTimer = null, attempts = 0, stopping = false;
-  const server = http.createServer((req,res) => {
+  const server = http.createServer((req, res) => {
     if (req.url === '/ping') { res.end('pong'); return; }
     if (req.url === '/' || req.url === '/health') {
-      res.setHeader('Content-Type','application/json');
-      res.end(JSON.stringify({ name: config.name, ...(session?.status() || { connected: false }),
-        heapMB: Math.round(process.memoryUsage().heapUsed / 1048576) }));
+      res.setHeader('Content-Type', 'application/json');
+      res.end(JSON.stringify({
+        name: config.name, ...(session?.status() || { connected: false }),
+        heapMB: Math.round(process.memoryUsage().heapUsed / 1048576)
+      }));
       return;
     }
     res.statusCode = 404;
@@ -2168,32 +2198,32 @@ function main() {
   server.listen(Number(process.env.PORT) || 5000, '0.0.0.0');
   const hostUrl = process.env.RENDER_EXTERNAL_URL;
 
-let keepAliveTimer = null;
+  let keepAliveTimer = null;
 
-if (hostUrl) {
-  keepAliveTimer = setInterval(async () => {
-    try {
-      const response = await fetch(hostUrl + '/ping', {
-        signal: AbortSignal.timeout(10000)
-      });
+  if (hostUrl) {
+    keepAliveTimer = setInterval(async () => {
+      try {
+        const response = await fetch(hostUrl + '/ping', {
+          signal: AbortSignal.timeout(10000)
+        });
 
-      await response.text();
+        await response.text();
 
-      console.log('[KeepAlive] Ping status:', response.status);
-    } catch (err) {
-      console.log('[KeepAlive] Ping failed:', err.message);
-    }
-  }, 10 * 60 * 1000);
+        console.log('[KeepAlive] Ping status:', response.status);
+      } catch (err) {
+        console.log('[KeepAlive] Ping failed:', err.message);
+      }
+    }, 10 * 60 * 1000);
 
-  console.log('[KeepAlive] Enabled: every 10 minutes');
-}
+    console.log('[KeepAlive] Enabled: every 10 minutes');
+  }
   function schedule(reason) {
     if (stopping || !config.reconnect.enabled || reconnectTimer) return;
-    const min = bounded(config.reconnect['min-delay-ms'],5000,2000,60000);
-    const max = Math.max(min,bounded(config.reconnect['max-delay-ms'],120000,5000,300000));
+    const min = bounded(config.reconnect['min-delay-ms'], 5000, 2000, 60000);
+    const max = Math.max(min, bounded(config.reconnect['max-delay-ms'], 120000, 5000, 300000));
     const delay = Math.min(max, min * 2 ** Math.min(attempts++, 8));
-    const wait = /throttl|too fast/i.test(reason || '') ? Math.max(delay,60000) : delay;
-    console.log('[Bot] Retry in ' + Math.round(wait/1000) + 's');
+    const wait = /throttl|too fast/i.test(reason || '') ? Math.max(delay, 60000) : delay;
+    console.log('[Bot] Retry in ' + Math.round(wait / 1000) + 's');
     reconnectTimer = setTimeout(() => { reconnectTimer = null; connect(); }, wait);
   }
   function connect() {
@@ -2212,7 +2242,7 @@ if (hostUrl) {
     } catch (err) {
       bot = null;
       console.log('[Bot] Connection setup failed: ' + err.message);
-      try { instance?.end(); } catch {}
+      try { instance?.end(); } catch { }
       schedule(err.message); return;
     }
     let reason = '';
@@ -2233,19 +2263,19 @@ if (hostUrl) {
       attempts = 0;
       clearTimeout(periodicReconnectTimer);
 
-if (config.reconnect['periodic-enabled']) {
-  periodicReconnectTimer = setTimeout(() => {
-    if (bot !== instance || stopping) return;
+      if (config.reconnect['periodic-enabled']) {
+        periodicReconnectTimer = setTimeout(() => {
+          if (bot !== instance || stopping) return;
 
-    console.log('[Bot] Scheduled 10-minute reconnect.');
+          console.log('[Bot] Scheduled 10-minute reconnect.');
 
-    session?.close();
-    session = null;
+          session?.close();
+          session = null;
 
-    instance.end();
+          instance.end();
 
-  }, config.reconnect['periodic-interval-ms']);
-}
+        }, config.reconnect['periodic-interval-ms']);
+      }
       try { session = makeSession(instance, pf, Date.now, mode); session.start(); }
       catch (err) { console.log('[Bot] Setup failed: ' + err.message); instance.end(); }
     });
@@ -2257,7 +2287,7 @@ if (config.reconnect['periodic-enabled']) {
     stopping = true;
     clearTimeout(reconnectTimer); clearTimeout(spawnTimer);
     session?.close();
-    try { bot?.end(); } catch {}
+    try { bot?.end(); } catch { }
     server.close();
   }
   process.once('SIGTERM', shutdown);
