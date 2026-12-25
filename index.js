@@ -1829,7 +1829,7 @@ function makeSession(
         direction[1]
       );
 
-      for (const distance of [32, 24, 16]) {
+      for (const distance of [32, 48, 64, 80, 96]) {
         check(id);
 
         const dx = Math.round(
@@ -1843,7 +1843,7 @@ function makeSession(
         for (let dy = -6; dy <= 6; dy++) {
           const target = origin.offset(dx, dy, dz);
 
-          if (!inside(target)) continue;
+          if (!treeInside(target)) continue;
 
           const ground = bot.blockAt(
             target.offset(0, -1, 0)
