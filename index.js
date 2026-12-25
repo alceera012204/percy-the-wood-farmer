@@ -1779,6 +1779,8 @@ function makeSession(
 
   // --- Work scheduling ---
   async function work(id) {
+    await discardJunk(id);
+    check(id);
     check(id);
 
     if (placedScaffolds.size > 0) {
