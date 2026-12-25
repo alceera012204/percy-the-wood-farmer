@@ -73,9 +73,7 @@ const reserve = (name, cfg) => {
 };
 const surplus = (items, name, cfg) => Math.max(0, total(items, name) - reserve(name, cfg));
 function chooseFood(items, registry, hunger, seedReserve) {
-  return items.filter(i => EDIBLE.has(i.name) &&
-    (!['carrot','potato','beetroot'].includes(i.name) ||
-      total(items, i.name) > seedReserve || hunger <= 6))
+  return items.filter(i => EDIBLE.has(i.name))
     .sort((a, b) => score(b) - score(a))[0];
   function score(i) {
     const info = registry?.foodsByName?.[i.name];
