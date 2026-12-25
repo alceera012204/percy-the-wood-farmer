@@ -637,7 +637,7 @@ check(id);
   for (const p of leaves) {
     check(id);
 
-    if (cleared >= 32 ||
+    if (cleared >= 128 ||
         bot.food < 18 ||
         bot.inventory.emptySlotCount() <= options.freeSlots) {
       break;
