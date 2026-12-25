@@ -1566,7 +1566,7 @@ async function work(id) {
 
   await equipArmor(id);
   if (
-  scaffoldCount() < 16 &&
+  scaffoldCount() === 0 &&
   bot.inventory.emptySlotCount() > options.freeSlots &&
   clock() >= nextSupply
 ) {
